@@ -41,7 +41,7 @@ images ──► frozen foundation model ──► embeddings (cache to data/*.n
 | B0 | Random | uniform random subset |
 | B1 | k-means stratified | k-means (k ∈ {10, 50, 100}), budget split across clusters in proportion to cluster size, random within each cluster ("cluster-then-random", as in Diversify & Conquer) |
 | B2 | k-Center greedy | classic geometric coverage coreset (optional, if time allows) |
-| B3 | D²-lite | FAISS kNN graph; label-free difficulty = local density or distance to cluster centre; forward + reverse message passing (simplified from D² Pruning) |
+| B3 | D²-lite | exact kNN graph (GPU, PyTorch); label-free difficulty = local density or distance to cluster centre; forward + reverse message passing (simplified from D² Pruning) |
 | B4 | ELFS-lite | k-means pseudo-labels → short proxy training → AUM/forgetting scores → double-end pruning (optional; most expensive) |
 | **Ours** | **HDBSCAN density-aware** | see below |
 

@@ -1,0 +1,36 @@
+# Ablations of our HDBSCAN method at a single budget (20%).
+name: ablation
+dataset: cifar10
+embedding: dinov2_s
+reduction: {method: pca, dim: 50}
+budgets: [0.2]
+seeds: [0, 1, 2]
+trainers: [linear_probe, resnet]
+
+resnet:
+  schedule: equal_steps
+  steps: 5000
+  batch_size: 256
+  lr: 0.1
+  weight_decay: 5.0e-4
+
+linear_probe:
+  steps: 500
+  lr: 0.01
+
+methods:
+  # allocation across clusters
+  - {name: hdb_prop,  fn: hdbscan, params: {allocation: prop,  within: stratified, noise: prop}}
+  - {name: hdb_sqrt,  fn: hdbscan, params: {allocation: sqrt,  within: stratified, noise: prop}}
+  - {name: hdb_equal, fn: hdbscan, params: {allocation: equal, within: stratified, noise: prop}}
+  # within-cluster sampling
+  - {name: hdb_sqrt_random, fn: hdbscan, params: {allocation: sqrt, within: random, noise: prop}}
+  - {name: hdb_sqrt_core,   fn: hdbscan, params: {allocation: sqrt, within: core,   noise: prop}}
+  # noise handling
+  - {name: hdb_noise_drop, fn: hdbscan, params: {allocation: sqrt, within: stratified, noise: drop}}
+  - {name: hdb_noise_05,   fn: hdbscan, params: {allocation: sqrt, within: stratified, noise: 0.05}}
+  - {name: hdb_noise_20,   fn: hdbscan, params: {allocation: sqrt, within: stratified, noise: 0.2}}
+  # min_cluster_size
+  - {name: hdb_mcs25,  fn: hdbscan, params: {min_cluster_size: 25,  allocation: sqrt, within: stratified, noise: prop}}
+  - {name: hdb_mcs100, fn: hdbscan, params: {min_cluster_size: 100, allocation: sqrt, within: stratified, noise: prop}}
+  - {name: hdb_mcs200, fn: hdbscan, params: {min_cluster_size: 200, allocation: sqrt, within: stratified, noise: prop}}

@@ -8,7 +8,6 @@ pandas
 scikit-learn
 hdbscan               # provides GLOSH outlier_scores_
 umap-learn
-faiss-cpu             # kNN graph for the D²-lite baseline
 matplotlib
 seaborn
 tqdm
