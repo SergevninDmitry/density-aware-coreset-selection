@@ -1,0 +1,24 @@
+# personal working notes (kept local only)
+notes/
+
+# datasets, cached embeddings, checkpoints
+data/*
+!data/.gitkeep
+*.npy
+*.npz
+*.pt
+*.pth
+*.ckpt
+
+# python
+__pycache__/
+*.pyc
+.venv/
+venv/
+.ipynb_checkpoints/
+
+# os / editors
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/

@@ -1,0 +1,15 @@
+# Install PyTorch with CUDA separately first, following https://pytorch.org/get-started/locally/
+torch
+torchvision
+transformers          # DINOv2 (facebook/dinov2-small)
+open_clip_torch       # CLIP ViT-B/32 (ablation)
+numpy
+pandas
+scikit-learn
+hdbscan               # provides GLOSH outlier_scores_
+umap-learn
+faiss-cpu             # kNN graph for the D²-lite baseline
+matplotlib
+seaborn
+tqdm
+pyyaml

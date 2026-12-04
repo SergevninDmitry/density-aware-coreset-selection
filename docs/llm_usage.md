@@ -1,0 +1,16 @@
+# LLM Usage Disclosure
+
+The course requires disclosing how large language models were used (for understanding the literature, developing code or writing the report) and verifying the relevant content. **Undisclosed use is graded as a pass only (及格).**
+
+Keep this log up to date. Add a row whenever an LLM is used.
+
+| Date | Tool / model | Purpose | What was produced | How it was verified |
+|---|---|---|---|---|
+| 2026-12-04 | Claude Code (Anthropic, `claude-opus-5-5`) | Reading the course assessment documents; topic brainstorming; literature search | Topic shortlist; list of candidate papers with venues | Venues of ELFS, D² Pruning, DEITA and Diversify & Conquer checked against the official ICLR/ICML pages (links in `literature.md`); unverified items marked ⚠️ |
+| 2026-12-04 | Claude Code (Anthropic, `claude-opus-5-5`) | Scaffolding the repository, drafting the experiment design and report outline | `README.md`, `docs/*.md`, `notes/*.md` | Reviewed by me; design decisions to be confirmed during the experiment |
+
+## Policy for the rest of the project
+- Any LLM-generated code is read, tested and understood before it is used. Note which files or functions were LLM-assisted.
+- LLM-suggested claims about papers are checked against the original paper before they go into the report.
+- The final report text is my own writing. If an LLM is used for language polishing, it is listed here.
+- LLMs are not part of the experimental method itself. (If that changes, record the model, prompts and key settings.)
