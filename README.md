@@ -38,14 +38,42 @@ Planning stage: topic, literature and experiment design done; implementation in 
 
 ## How to run
 
-*To be written after the code is implemented (required deliverable: run instructions).*
+Tested with Python 3.14, PyTorch 2.14 (CUDA 13.0) on an NVIDIA T4.
 
 ```bash
+# 0. install (install PyTorch with CUDA first)
 pip install -r requirements.txt
-# python src/extract_embeddings.py ...
-# python src/select.py ...
-# python src/train.py ...
+
+# 1. frozen foundation-model embeddings (downloads CIFAR-10 and the model; cached in data/embeddings/)
+python src/extract_embeddings.py --dataset cifar10 --model dinov2_s
+python src/extract_embeddings.py --dataset cifar10 --model clip_b32   # optional, for the ablation
+
+# 2. quick end-to-end check (all methods, 10% budget, tiny training)
+python src/run_grid.py --config configs/smoke.yaml
+python src/summarize.py --name smoke
+
+# 3. main comparison and ablations (several shards can share one GPU)
+python src/run_grid.py --config configs/main.yaml --shard 0/2 &
+python src/run_grid.py --config configs/main.yaml --shard 1/2 &
+wait
+python src/summarize.py --name main
+python src/run_grid.py --config configs/ablation.yaml
+python src/summarize.py --name ablation
 ```
+
+Runs that already finished are skipped on restart, so an interrupted grid can be resumed with the same command.
+
+### Code map
+
+| File | What it does |
+|---|---|
+| `src/extract_embeddings.py` | DINOv2-S / CLIP ViT-B/32 embeddings; images resized on the GPU |
+| `src/features.py` | L2 normalisation, PCA / UMAP reduction (cached) |
+| `src/selection.py` | selectors: `random`, `kmeans` (cluster-then-sample), `kcenter` (greedy k-Center), `d2_lite` (simplified label-free D² Pruning), **`hdbscan` (ours)** |
+| `src/train.py` | ResNet-18 from scratch with GPU-resident data and GPU augmentation; linear probe on frozen embeddings |
+| `src/run_grid.py` | method × budget × seed × trainer grid from a YAML config; JSONL logs, saved subset indices |
+| `src/summarize.py` | mean ± std summary tables |
+| `configs/*.yaml` | `smoke` (pipeline check), `main` (comparison), `ablation` (our method's design choices) |
 
 ## LLM usage
 
