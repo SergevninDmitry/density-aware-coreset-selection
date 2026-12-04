@@ -9,6 +9,8 @@ Keep this log up to date. Add a row whenever an LLM is used.
 | 2026-12-04 | Claude Code (Anthropic, `claude-opus-5-5`) | Reading the course assessment documents; topic brainstorming; literature search | Topic shortlist; list of candidate papers with venues | Venues of ELFS, D² Pruning, DEITA and Diversify & Conquer checked against the official ICLR/ICML pages (links in `literature.md`); unverified items marked ⚠️ |
 | 2026-12-04 | Claude Code (Anthropic, `claude-opus-5-5`) | Scaffolding the repository, drafting the experiment design and report outline | `README.md`, `docs/*.md`, `notes/*.md` | Reviewed by me; design decisions to be confirmed during the experiment |
 
+| 2026-12-04 | Claude Code (Anthropic, `claude-opus-5-5`) | Writing the experiment code and running it on the Lightning AI studio | All files in `src/` and `configs/` (embedding extraction, selection methods incl. the HDBSCAN method, ResNet-18/linear-probe training, grid runner, summary) | Unit checks on synthetic blobs (exact budgets, no duplicates, HDBSCAN recovers 3 clusters); end-to-end smoke run on CIFAR-10. Still to do by me: read and understand every function before the main runs |
+
 ## Policy for the rest of the project
 - Any LLM-generated code is read, tested and understood before it is used. Note which files or functions were LLM-assisted.
 - LLM-suggested claims about papers are checked against the original paper before they go into the report.
