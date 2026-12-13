@@ -62,7 +62,7 @@ The course requires papers from 2024–2026, mainly from CCF-A venues. The cours
 - **ZCore**: label-free selection using foundation-model embeddings, scoring coverage and redundancy. [arXiv 2411.15349](https://arxiv.org/abs/2411.15349) ⚠️ venue unknown.
 - **TopoPrune**: data pruning from static pretrained embeddings using a topological score. [arXiv 2602.02739](https://arxiv.org/abs/2602.02739) ⚠️ 2026 preprint. **Very close to our idea (geometry/topology of the embedding space), so read it to position our contribution.**
 - **Survey**: *A Coreset Selection of Coreset Selection Literature: Introduction and Recent Advances* (2025), [arXiv 2505.17799](https://arxiv.org/abs/2505.17799). Use for the taxonomy chapter.
-- **SemDeDup** 📘 ICML 2023: semantic deduplication via k-means on embeddings and cosine similarity; removing 50% of LAION costs minimal performance. [ICML 2023](https://icml.cc/virtual/2023/26932)
+- **SemDeDup** 📘 arXiv 2303.09540 (2023; no proceedings version found in OpenAlex on 2026-12-13, cite as arXiv): semantic deduplication via k-means on embeddings and cosine similarity; removing 50% of LAION costs minimal performance. [ICML 2023](https://icml.cc/virtual/2023/26932)
 
 ## Background (cite as context, verify details from memory)
 

@@ -6,7 +6,41 @@
 
 ## 1. Introduction: Background and Problem Definition
 
-> TODO (target ~800 words). Write after the experiment results are in.
+### 1.1 Background: data is now the expensive part
+
+For most of the last decade, progress in deep learning followed a simple recipe: more parameters, more compute and, above all, more data. Empirical scaling laws describe this recipe: test loss falls as a power law of dataset size (Kaplan et al., 2020). A power law is a slow return. Each further reduction of the error needs a multiplicatively larger dataset, so the cost of data grows much faster than the benefit. Sorscher et al. (2022) showed that this is not a law of nature but a property of *random* data collection. With a good pruning metric, which decides which samples to keep, the error can fall faster than a power law in the number of kept samples. In other words, choosing data well can partly replace collecting more of it.
+
+This matters for two different costs. The first is *training compute*. Large web-scale corpora contain many near-duplicates and low-value samples, and every extra pass over them costs GPU hours and energy. Removing half of a web image–text corpus by semantic deduplication costs little accuracy (Abbas et al., 2023), and filtering the 12.8-million-sample DataComp pool changes which CLIP model one obtains (Gadre et al., 2023). The second cost is *human annotation*, and here selection is even more valuable. In many domains, unlabelled data is cheap to collect but labels are not. A chest X-ray needs a radiologist, a wafer image needs a process engineer, and a preference judgement for model alignment needs a trained rater. In such domains, the label budget, not the amount of raw data, limits the model.
+
+The course frames this as the problem of *AI-ready data*: turning raw, heterogeneous collections into training sets whose size, quality and composition fit the model and the budget. Coreset selection is one of the core operators of such a pipeline. It decides, before any label is bought, which records enter the training set.
+
+### 1.2 Application need and problem definition
+
+Consider an industrial inspection line or a hospital archive. Hundreds of thousands of images accumulate without labels. The team can afford to label a few percent of them once, then train a model. Which images should be labelled? Labelling a random sample is the default, but it spends most of the budget on the most common, easiest cases, while rare defect types or rare pathologies get only a handful of examples or none. Labelling everything is unaffordable. Selecting by model uncertainty requires a model, which in turn requires labels.
+
+This is the **label-free, one-shot coreset selection** problem, defined formally in Section 2.1. Given an unlabelled pool and a budget of $k$ samples, choose a subset that will be labelled once and used to train a model from scratch, so that the model performs as close as possible to one trained on the fully labelled pool. Three requirements follow from the application:
+
+1. **No labels** may be used during selection.
+2. **Low cost per sample**: the operator must scale to large pools and ideally be cheap enough to re-run when new data arrives.
+3. **Robustness to the structure of real data**: imbalanced classes, rare modes and outliers are the rule rather than the exception.
+
+Pretrained foundation models make the first two requirements achievable. A frozen encoder such as DINOv2 (Oquab et al., 2024) maps every image to an embedding in a single forward pass, and in that space semantically similar images lie close together. All recent label-free methods work in such a space. They differ in how they read its geometry, and this is where the third requirement becomes difficult.
+
+### 1.3 Research questions and contributions
+
+This report asks three questions:
+
+- **Q1.** What families of methods exist for label-free data selection, and how do they differ in the signal they use, their computational cost and their conditions of applicability?
+- **Q2.** What are the limitations of the two most representative recent methods, D² Pruning (ICLR 2024) and ELFS (ICLR 2025), and what assumptions about the embedding space cause them?
+- **Q3.** Can a density-aware reading of the embedding space, based on HDBSCAN clustering (Campello et al., 2013), remove one of these assumptions at low cost, and under which data conditions does it help?
+
+The contributions are as follows. Chapter 2 organises the literature into a taxonomy by selection signal and cost, covering both image coreset selection and data selection for large language models. Chapter 3 analyses D² Pruning and ELFS in depth, using the same five aspects for each: method, cost, experimental setting, findings and applicability. It shows that label-free D² reduces to ranking by a fixed-bandwidth density estimate. Chapter 4 compares the methods side by side and argues that every one of them relies on a single structural assumption about the embedding space. Chapter 5 presents our own experiment, in which a density-aware HDBSCAN selector is compared with random, k-means, k-Center and D²-style selection on CIFAR-10 and on a long-tailed variant of it. It also discusses limitations and open questions. Chapter 6 concludes.
+
+> TODO after the results: add one or two sentences here that summarise the main experimental finding.
+
+Figure 1 summarises the label-free selection pipeline that is used throughout the report and in the experiment. Images are embedded by a frozen encoder, a selector chooses a subset without labels, only that subset is annotated, and a model is trained on it from scratch.
+
+*Figure 1 (`report/figures/fig1_pipeline.png`, own drawing): the label-free selection pipeline (top) and the density-aware selector studied in Chapter 5 (bottom).*
 
 ## 2. Technical Framework and Representative Methods
 
@@ -62,9 +96,9 @@ Diversify and Conquer (Yu et al., 2025) goes further in the geometric direction.
 
 ### 2.4 The common backbone: frozen foundation-model embeddings
 
-Almost every label-free method above relies on the embedding space of a pretrained encoder: SwAV in prototypicality and label-free D², DINO in ELFS, CLIP in DataComp filtering. Since 2023 the quality of these spaces has risen sharply. Self-supervised ViTs such as DINOv2 produce features in which a linear classifier reaches high accuracy without fine-tuning (in our own runs, a linear probe on frozen DINOv2-S features gives 97.6% on CIFAR-10). This has two consequences for coreset selection.
+Almost every label-free method above relies on the embedding space of a pretrained encoder: SwAV (Caron et al., 2020) in prototypicality and label-free D², DINO (Caron et al., 2021) in ELFS, CLIP (Radford et al., 2021) in DataComp filtering. Since 2023 the quality of these spaces has risen sharply. Self-supervised ViTs such as DINOv2 produce features in which a linear classifier reaches high accuracy without fine-tuning (in our own runs, a linear probe on frozen DINOv2-S features gives 97.6% on CIFAR-10). This has two consequences for coreset selection.
 
-First, the embedding becomes the main source of information, and the selection algorithm becomes a question of how to read the geometry of that space: how to find its clusters, its dense cores and its sparse fringes. Second, the cost structure becomes favourable for big-data settings. Computing embeddings is one forward pass per sample and is embarrassingly parallel. Everything after that works on vectors of a few hundred dimensions, where tools from the vector-database world apply directly: approximate nearest-neighbour indexes (FAISS), GPU k-means, and density-based clustering. The rest of this report asks how much of the gap to supervised selection can be closed in that space alone, and at what cost.
+First, the embedding becomes the main source of information, and the selection algorithm becomes a question of how to read the geometry of that space: how to find its clusters, its dense cores and its sparse fringes. Second, the cost structure becomes favourable for big-data settings. Computing embeddings is one forward pass per sample and is embarrassingly parallel. Everything after that works on vectors of a few hundred dimensions, where tools from the vector-database world apply directly: approximate nearest-neighbour indexes such as FAISS (Johnson et al., 2021), GPU k-means, and density-based clustering (Campello et al., 2013; McInnes et al., 2017). The rest of this report asks how much of the gap to supervised selection can be closed in that space alone, and at what cost.
 
 ## 3. In-Depth Analysis of Representative Papers
 
@@ -98,7 +132,7 @@ The two hyperparameters $k$ and $\gamma_r$ control the balance. A small $k$ and 
 
 **Core method.** Zheng, Tsai et al. (2025) argue that geometry-based label-free methods lose to supervised ones because their difficulty scores are poor, and that training dynamics give better scores. Since training dynamics need labels, ELFS creates labels (Figure 4):
 
-1. *Pseudo-labels by deep clustering.* Images are embedded with a pretrained encoder (SwAV or DINO). The 50 nearest neighbours of each sample are computed (cosine distance). TEMI, a deep clustering method, trains an ensemble of 50 clustering heads for 200 epochs to assign each sample one of $C$ pseudo-classes. The number of classes $C$ is assumed known.
+1. *Pseudo-labels by deep clustering.* Images are embedded with a pretrained encoder (SwAV or DINO). The 50 nearest neighbours of each sample are computed (cosine distance). TEMI (Adaloglou et al., 2023), a deep clustering method, trains an ensemble of 50 clustering heads for 200 epochs to assign each sample one of $C$ pseudo-classes. The number of classes $C$ is assumed known.
 2. *Proxy training dynamics.* A ResNet is trained on the pseudo-labelled pool, and the AUM of every sample is recorded. Forgetting or EL2N work about equally well.
 3. *Double-end pruning.* Pseudo-labels are noisy, and the authors show this shifts the score distribution: with pseudo-label scores, CCS selects too many easy samples compared with CCS on true labels. ELFS therefore first removes the $\beta$ hardest samples and then removes the easiest ones until the budget is met.
 4. *Label-free choice of $\beta$.* The pseudo-labelled pool is split 90/10. Candidate coresets for each $\beta$ are trained on pseudo-labels and evaluated on the pseudo-labelled validation split. The best $\beta$ is then used on the full pool.
@@ -107,7 +141,7 @@ The two hyperparameters $k$ and $\gamma_r$ control the balance. A small $k$ and 
 
 **Computational cost.** ELFS is much more expensive than any geometry-based method, and the cost lies outside the selection step itself. It requires (a) deep clustering, 200 epochs of training 50 heads on the embeddings; (b) at least one full training run of a ResNet on the whole pseudo-labelled pool to record AUM; and (c) a grid search over $\beta$, where each candidate needs another training run. The authors report that the $\beta$ search for a single pruning rate on ImageNet-1K takes about 17 hours on four A6000 GPUs. Their argument is that this cost is small compared with the cost of human annotation. That is true when annotation is the bottleneck. It is not true when selection must be repeated often, for example on a stream of new data, or when the pool is much larger than ImageNet.
 
-**Experimental setting.** CIFAR-10, CIFAR-100 and STL-10 with ResNet-18, and ImageNet-1K with ResNet-34. Every coreset is trained from scratch with a fixed number of iterations (40,000 at batch size 256 for CIFAR, about 205 full-data epochs), following CCS and D². Pruning rates are 30, 50, 70, 80 and 90%. Baselines are random, prototypicality, label-free D², FreeSel and the active-learning method BADGE, each evaluated with the same encoder as in its original paper.
+**Experimental setting.** CIFAR-10, CIFAR-100 and STL-10 with ResNet-18, and ImageNet-1K with ResNet-34. Every coreset is trained from scratch with a fixed number of iterations (40,000 at batch size 256 for CIFAR, about 205 full-data epochs), following CCS and D². Pruning rates are 30, 50, 70, 80 and 90%. Baselines are random, prototypicality, label-free D², FreeSel and the active-learning method BADGE (Ash et al., 2020), each evaluated with the same encoder as in its original paper.
 
 **Main findings.**
 - ELFS is the first label-free method reported to beat random at every pruning rate. With DINO on CIFAR-10 it reaches 95.5 / 95.2 / 93.2 / 90.7 / 87.3% at 30–90% pruning, close to the best supervised results (95.7 / 94.9 / 93.3 / 91.4 / 87.1%). The largest gains over random are at 90% pruning: +8.3 points on CIFAR-10 and +10.1 points on CIFAR-100 (54.9 vs 44.8%).
@@ -163,19 +197,35 @@ The failure modes in Table 2 have a common cause: each method makes one structur
 
 ## References
 
-> TODO: complete the list (HDBSCAN, GLOSH, DINOv2, CLIP, UMAP, FAISS, DataComp). Venues of LESS (PMLR v235 = ICML 2024) and FreeSel (NeurIPS 2023) verified via OpenAlex on 2026-12-13.
+- Abbas, A., Tirumala, K., Simig, D., Ganguli, S., Morcos, A. S. (2023). SemDeDup: Data-efficient learning at web-scale through semantic deduplication. arXiv:2303.09540.
+- Adaloglou, N., Michels, F., Kalisch, H., Kollmann, M. (2023). Exploring the limits of deep image clustering using pretrained models (TEMI). arXiv:2303.17896.
+- Ash, J. T., Zhang, C., Krishnamurthy, A., Langford, J., Agarwal, A. (2020). Deep batch active learning by diverse, uncertain gradient lower bounds (BADGE). ICLR 2020.
+- Campello, R. J. G. B., Moulavi, D., Sander, J. (2013). Density-based clustering based on hierarchical density estimates (HDBSCAN). PAKDD 2013, LNCS 7819, pp. 160–172.
+- Campello, R. J. G. B., Moulavi, D., Zimek, A., Sander, J. (2015). Hierarchical density estimates for data clustering, visualization, and outlier detection (GLOSH). ACM Transactions on Knowledge Discovery from Data, 10(1).
+- Cao, K., Wei, C., Gaidon, A., Arechiga, N., Ma, T. (2019). Learning imbalanced datasets with label-distribution-aware margin loss (CIFAR-10-LT). NeurIPS 2019.
+- Caron, M., Misra, I., Mairal, J., Goyal, P., Bojanowski, P., Joulin, A. (2020). Unsupervised learning of visual features by contrasting cluster assignments (SwAV). NeurIPS 2020.
+- Caron, M., Touvron, H., Misra, I., Jégou, H., Mairal, J., Bojanowski, P., Joulin, A. (2021). Emerging properties in self-supervised vision transformers (DINO). ICCV 2021.
+- Gadre, S. Y., Ilharco, G., Fang, A., et al. (2023). DataComp: In search of the next generation of multimodal datasets. NeurIPS 2023 Datasets and Benchmarks Track.
+- He, K., Zhang, X., Ren, S., Sun, J. (2016). Deep residual learning for image recognition. CVPR 2016.
+- Johnson, J., Douze, M., Jégou, H. (2021). Billion-scale similarity search with GPUs (FAISS). IEEE Transactions on Big Data, 7(3), 535–547.
+- Kaplan, J., McCandlish, S., Henighan, T., et al. (2020). Scaling laws for neural language models. arXiv:2001.08361.
+- Krizhevsky, A. (2009). Learning multiple layers of features from tiny images (CIFAR-10/100). Technical report, University of Toronto.
+- Liu, W., Zeng, W., He, K., Jiang, Y., He, J. (2024). What makes good data for alignment? A comprehensive study of automatic data selection in instruction tuning (DEITA). ICLR 2024.
+- Maharana, A., Yadav, P., Bansal, M. (2024). D² Pruning: Message passing for balancing diversity and difficulty in data pruning. ICLR 2024.
+- McInnes, L., Healy, J., Astels, S. (2017). hdbscan: Hierarchical density based clustering. Journal of Open Source Software, 2(11), 205.
+- McInnes, L., Healy, J., Melville, J. (2018). UMAP: Uniform manifold approximation and projection for dimension reduction. arXiv:1802.03426.
+- Oquab, M., Darcet, T., Moutakanni, T., et al. (2024). DINOv2: Learning robust visual features without supervision. Transactions on Machine Learning Research.
+- Paul, M., Ganguli, S., Dziugaite, G. K. (2021). Deep learning on a data diet: Finding important examples early in training (EL2N). NeurIPS 2021.
+- Pleiss, G., Zhang, T., Elenberg, E., Weinberger, K. Q. (2020). Identifying mislabeled data using the area under the margin ranking (AUM). NeurIPS 2020.
+- Radford, A., Kim, J. W., Hallacy, C., et al. (2021). Learning transferable visual models from natural language supervision (CLIP). ICML 2021.
+- Sener, O., Savarese, S. (2018). Active learning for convolutional neural networks: A core-set approach. ICLR 2018.
+- Sorscher, B., Geirhos, R., Shekhar, S., Ganguli, S., Morcos, A. (2022). Beyond neural scaling laws: beating power law scaling via data pruning. NeurIPS 2022.
+- Toneva, M., Sordoni, A., Combes, R. T. d., Trischler, A., Bengio, Y., Gordon, G. J. (2019). An empirical study of example forgetting during deep neural network learning. ICLR 2019.
+- Xia, M., Malladi, S., Gururangan, S., Arora, S., Chen, D. (2024). LESS: Selecting influential data for targeted instruction tuning. ICML 2024.
+- Xia, X., Liu, J., Yu, J., Shen, X., Han, B., Liu, T. (2023). Moderate coreset: A universal method of data selection for real-world data-efficient deep learning. ICLR 2023.
+- Xie, Y., Ding, M., Tomizuka, M., Zhan, W. (2023). Towards free data selection with general-purpose models (FreeSel). NeurIPS 2023.
+- Yu, S., Chen, L., Ahmadian, S., Fadaee, M. (2025). Diversify and conquer: Diversity-centric data selection with iterative refinement. ICML 2025.
+- Zheng, H., Liu, R., Lai, F., Prakash, A. (2023). Coverage-centric coreset selection for high pruning rates (CCS). ICLR 2023.
+- Zheng, H., Tsai, E., Lu, Y., Sun, J., Bartoldson, B. R., Kailkhura, B., Prakash, A. (2025). ELFS: Label-free coreset selection with proxy training dynamics. ICLR 2025.
 
-- Abbas, A., Tirumala, K., Simig, D., Ganguli, S., Morcos, A. S. SemDeDup: Data-efficient learning at web-scale through semantic deduplication. 2023.
-- Liu, W., Zeng, W., He, K., Jiang, Y., He, J. What makes good data for alignment? A comprehensive study of automatic data selection in instruction tuning (DEITA). ICLR 2024.
-- Maharana, A., Yadav, P., Bansal, M. D² Pruning: Message passing for balancing diversity and difficulty in data pruning. ICLR 2024.
-- Paul, M., Ganguli, S., Dziugaite, G. K. Deep learning on a data diet: Finding important examples early in training. NeurIPS 2021.
-- Pleiss, G., Zhang, T., Elenberg, E., Weinberger, K. Q. Identifying mislabeled data using the area under the margin ranking. NeurIPS 2020.
-- Sener, O., Savarese, S. Active learning for convolutional neural networks: A core-set approach. ICLR 2018.
-- Sorscher, B., Geirhos, R., Shekhar, S., Ganguli, S., Morcos, A. Beyond neural scaling laws: beating power law scaling via data pruning. NeurIPS 2022.
-- Toneva, M., Sordoni, A., Combes, R. T. d., Trischler, A., Bengio, Y., Gordon, G. J. An empirical study of example forgetting during deep neural network learning. ICLR 2019.
-- Xia, M., Malladi, S., Gururangan, S., Arora, S., Chen, D. LESS: Selecting influential data for targeted instruction tuning. ICML 2024.
-- Xia, X., Liu, J., Yu, J., Shen, X., Han, B., Liu, T. Moderate coreset: A universal method of data selection for real-world data-efficient deep learning. ICLR 2023.
-- Xie, Y., Ding, M., Tomizuka, M., Zhan, W. Towards free data selection with general-purpose models (FreeSel). NeurIPS 2023.
-- Yu, S., Chen, L., Ahmadian, S., Fadaee, M. Diversify and conquer: Diversity-centric data selection with iterative refinement. ICML 2025.
-- Zheng, H., Liu, R., Lai, F., Prakash, A. Coverage-centric coreset selection for high pruning rates (CCS). ICLR 2023.
-- Zheng, H., Tsai, E., Lu, Y., Sun, J., Bartoldson, B. R., Kailkhura, B., Prakash, A. ELFS: Label-free coreset selection with proxy training dynamics. ICLR 2025.
+*Venues checked against the proceedings / OpenAlex on 2026-12-13: LESS (PMLR v235), FreeSel and DataComp (NeurIPS 2023), Cao et al. (NeurIPS 2019); SemDeDup and TEMI are cited as arXiv preprints because no proceedings version was found.*
