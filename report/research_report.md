@@ -229,3 +229,18 @@ The failure modes in Table 2 have a common cause: each method makes one structur
 - Zheng, H., Tsai, E., Lu, Y., Sun, J., Bartoldson, B. R., Kailkhura, B., Prakash, A. (2025). ELFS: Label-free coreset selection with proxy training dynamics. ICLR 2025.
 
 *Venues checked against the proceedings / OpenAlex on 2026-12-13: LESS (PMLR v235), FreeSel and DataComp (NeurIPS 2023), Cao et al. (NeurIPS 2019); SemDeDup and TEMI are cited as arXiv preprints because no proceedings version was found.*
+
+## Appendix A. Use of large language models
+
+This appendix is not part of the main text and is excluded from the word count.
+
+An LLM assistant (Claude Code, Anthropic, model `claude-opus-5-5`) was used in the preparation of this report, in the following ways:
+
+- **Literature:** reading the full texts of D² Pruning (arXiv:2310.07931) and ELFS (arXiv:2406.04273) and extracting method details, costs and numbers from their tables; checking publication venues in OpenAlex.
+- **Writing:** drafting chapters 1–4 from my outline (`docs/report_outline.md`) and my literature notes (`docs/literature.md`).
+- **Figures:** the scripts that draw Figures 1–4 (`src/make_diagrams.py`).
+- **Experiment:** see the separate experiment report (section 8) for the use of the LLM in code and analysis.
+
+**Verification.** Every number quoted from a paper was taken from the paper's own tables and checked against the PDF. Venues were checked against the proceedings or OpenAlex; two sources without a proceedings version (SemDeDup, TEMI) are cited as arXiv preprints. I read every chapter against the papers and rewrote passages in my own words where needed. *(TODO by me before submission: confirm this sentence is true.)*
+
+The LLM is not part of any method studied in this report. A dated log of all LLM use in the project is kept in `docs/llm_usage.md`.
