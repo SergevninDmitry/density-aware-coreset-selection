@@ -21,7 +21,7 @@ import numpy as np
 import torch
 import yaml
 
-from common import RESULTS_DIR, get_device
+from common import RESULTS_DIR, get_device, read_jsonl
 from data import load_arrays, long_tail_indices
 from features import load_embeddings, reduce, reduce_subset
 from selection import SELECTORS
@@ -62,10 +62,8 @@ def build_jobs(cfg: dict):
 def load_done(out_dir: Path) -> set:
     done = set()
     for f in out_dir.glob("runs_shard*.jsonl"):
-        for line in f.read_text().splitlines():
-            if line.strip():
-                r = json.loads(line)
-                done.add((r["method"], r["budget"], r["seed"], r["trainer"]))
+        for r in read_jsonl(f):
+            done.add((r["method"], r["budget"], r["seed"], r["trainer"]))
     return done
 
 
@@ -81,6 +79,9 @@ def main():
     (out_dir / "selections").mkdir(parents=True, exist_ok=True)
     (out_dir / "config.yaml").write_text(Path(args.config).read_text())
     out_file = out_dir / f"runs_shard{shard_i}.jsonl"
+    if out_file.exists() and out_file.stat().st_size and not out_file.read_bytes().endswith(b"\n"):
+        with open(out_file, "a") as f:  # a stop mid-write left a truncated line: start a fresh one
+            f.write("\n")
 
     ds, emb_model = cfg["dataset"], cfg["embedding"]
     red = cfg.get("reduction", {"method": "pca", "dim": 50})

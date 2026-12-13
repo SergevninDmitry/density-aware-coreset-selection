@@ -20,7 +20,7 @@ import matplotlib.pyplot as plt  # noqa: E402
 import numpy as np  # noqa: E402
 import pandas as pd  # noqa: E402
 
-from common import RESULTS_DIR, ROOT  # noqa: E402
+from common import RESULTS_DIR, ROOT, read_jsonl  # noqa: E402
 
 FIG_DIR = ROOT / "report" / "figures"
 TAB_DIR = RESULTS_DIR / "tables"
@@ -57,7 +57,7 @@ plt.rcParams.update({
 def load_runs(name: str) -> pd.DataFrame:
     rows = []
     for f in sorted((RESULTS_DIR / name).glob("runs_shard*.jsonl")):
-        rows += [json.loads(line) for line in f.read_text().splitlines() if line.strip()]
+        rows += read_jsonl(f)
     return pd.DataFrame(rows)
 
 

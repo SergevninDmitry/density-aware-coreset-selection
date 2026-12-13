@@ -11,7 +11,7 @@ import json
 
 import pandas as pd
 
-from common import RESULTS_DIR
+from common import RESULTS_DIR, read_jsonl
 
 
 def main():
@@ -22,7 +22,7 @@ def main():
 
     rows = []
     for f in sorted(out_dir.glob("runs_shard*.jsonl")):
-        rows += [json.loads(line) for line in f.read_text().splitlines() if line.strip()]
+        rows += read_jsonl(f)
     if not rows:
         raise SystemExit(f"no runs in {out_dir}")
     df = pd.DataFrame(rows)

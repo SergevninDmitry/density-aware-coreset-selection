@@ -38,3 +38,17 @@ class Timer:
         if torch.cuda.is_available():
             torch.cuda.synchronize()
         self.seconds = time.perf_counter() - self.t0
+
+
+def read_jsonl(path) -> list[dict]:
+    """Rows of a JSONL run log; skips a truncated last line (e.g. after the machine stopped mid-write)."""
+    import json
+
+    rows = []
+    for line in Path(path).read_text().splitlines():
+        if line.strip():
+            try:
+                rows.append(json.loads(line))
+            except json.JSONDecodeError:
+                print(f"warning: skipping malformed line in {path}")
+    return rows
