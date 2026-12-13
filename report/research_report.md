@@ -120,7 +120,36 @@ The two hyperparameters $k$ and $\gamma_r$ control the balance. A small $k$ and 
 
 ## 4. Comparative Analysis
 
-> TODO (target ~700 words): Table 2 comparing D², ELFS, k-means stratified and our HDBSCAN method on idea, signal, label needs, cost, setting, findings and when each works.
+Table 2 places the two analysed papers next to the two simplest label-free strategies and the density-based method tested in our experiment. The rows are compared on the axes introduced in Section 2.1: what signal each method uses, what it costs, how it is tuned, and where it breaks.
+
+**Table 2. Comparison of label-free selection strategies.** Costs for D² and ELFS are those reported in the papers; costs for the last three rows are our own measurements on CIFAR-10 (50,000 DINOv2 embeddings, PCA to 50 dimensions, 8 CPU cores and one NVIDIA L4).
+
+| | k-means, cluster-then-sample | D² Pruning, label-free | ELFS | HDBSCAN density-aware (ours) |
+|---|---|---|---|---|
+| Core idea | split the space into $k$ clusters, sample each in proportion to its size | rank points by kNN-kernel density, spread picks by reverse message passing | create pseudo-labels, compute training-dynamics difficulty, prune both ends | find variable-density clusters and outliers; allocate budget by cluster and outlier status |
+| Signal | embedding geometry | embedding geometry (uniform initial scores) | geometry → pseudo-labels → proxy model's AUM | embedding geometry (density hierarchy, GLOSH) |
+| Needs number of classes? | no ($k$ is a free parameter) | no | yes ($C$) | no |
+| Training before selection | none | none | deep clustering (200 epochs, 50 heads) + full proxy training + one training run per $\beta$ candidate | none |
+| Selection cost | about 5 s ($k$ = 100) | under 2 min for kNN on CIFAR (A100) | about 17 h on 4 × A6000 for the $\beta$ search of one pruning rate on ImageNet-1K | about 57 s on PCA-50; about 2 s on UMAP-10 (+150 s for UMAP) |
+| Hyperparameters | $k$ | $k$, $\gamma_f$, $\gamma_r$ (swept with labels in the paper) | $\beta$ (searched on pseudo-labels), clustering settings | `min_cluster_size`, allocation rule, noise share |
+| Reported strength | competitive with costly selectors for LLM instruction data | strong with supervised scores at 30–70% pruning | beats random at every pruning rate; largest gains at 80–90% pruning | to be measured (Chapter 5) |
+| Typical failure | splits dense regions finely, merges small modes | label-free form below random at 90% pruning on CIFAR-10 (71.4 vs 79.0%) | collapses when clusters are wrong (k-means pseudo-labels: 29.0% vs 44.8% random on CIFAR-100 at 90%) | high noise share in high dimensions; merged clusters after UMAP |
+
+### 4.1 Where the cost goes
+
+All three geometry-only methods spend seconds to minutes on a CIFAR-sized pool, and that time is dominated by one pass over the embeddings: a k-means fit, a kNN graph, or a density hierarchy. ELFS is in a different cost class. Its selection step is cheap, but it can only run after deep clustering, a full proxy training run on the whole pool, and a search over $\beta$ that trains one more model per candidate. Supervised D² has a similar hidden cost: its difficulty scores need a model trained on the full labelled pool, and its $(k, \gamma_r)$ sweep needs dozens of training runs.
+
+The scaling behaviour also differs. k-means is linear in $N$ and easy to distribute. kNN graphs scale through approximate indexes: D² processes 12.8 million DataComp samples with a CPU FAISS index in under an hour. HDBSCAN's cost depends strongly on dimension. On our pool the same algorithm takes 57 s on 50-dimensional PCA features and under 2 s on 10-dimensional UMAP features, because its spatial-tree neighbour queries lose their efficiency as dimension grows. For a density-based selector at the scale of billions of samples, the practical recipe would therefore be: reduce dimension first, then run a GPU or distributed implementation of HDBSCAN. A useful unit for comparison with ELFS is one training run. On our hardware, one ResNet-18 run of 8,000 steps takes 280 s. HDBSCAN on PCA-50 costs about a fifth of that, and on UMAP-10 about half of it, mostly for UMAP. ELFS needs deep clustering, one proxy training run and one more run per $\beta$ candidate (nine candidates in its search grid) before it selects anything, that is, at least ten training runs on the same pool.
+
+### 4.2 Experimental settings are not directly comparable
+
+D² and ELFS both train ResNet-18 for a fixed number of iterations on CIFAR (ELFS: 40,000 iterations at batch size 256, about 205 full-data epochs), which makes their tables comparable to each other and to CCS. Their *encoders*, however, differ, and Table 1 of ELFS shows how much that matters. At 90% pruning on CIFAR-10, ELFS reaches 82.5% with SwAV embeddings and 87.3% with DINO embeddings. The encoder alone moves the result by 4.8 points, more than the 3.5-point gain of ELFS-with-SwAV over random. On CIFAR-100 the pattern is the same: 49.8% with SwAV vs 54.9% with DINO. A fair comparison of selection *algorithms* must therefore fix the encoder, as ELFS does in its own tables. A comparison across papers that use different encoders mostly measures the encoders. Our experiment follows this rule: every method receives the same DINOv2 features, and the encoder is changed only in a separate ablation (RQ3).
+
+A second difference is the pruning range. Both papers report 30–90% pruning, and the differences between methods are small at 30% and large at 90%. On CIFAR-10 at 30% pruning, random reaches 94.3% against 95.5% for the best label-free method. At 90% the gap grows to 8.3 points. Any evaluation that wants to separate methods should therefore concentrate on the high-pruning end. This is why our experiment keeps only 10–30% of the data.
+
+### 4.3 What each method assumes about the embedding space
+
+The failure modes in Table 2 have a common cause: each method makes one structural assumption about the embedding space, and fails where that assumption is wrong. k-means assumes compact clusters of similar size. Label-free D² assumes that a single kernel bandwidth describes density everywhere. ELFS assumes that the data splits into $C$ class-like clusters, and the quality of its pseudo-labels decides its accuracy (92.5% pseudo-label accuracy on CIFAR-10 with DINO, 60.7% with SwAV). The density-based alternative drops the assumptions of a known $k$ and a single scale, but it adds its own: clusters must be separated by regions of lower density. When they are not, it labels many points as noise or merges neighbouring classes. Which assumption fits best is an empirical question about a particular dataset and encoder, not a property of the algorithm. Chapter 5 answers it for CIFAR-10 with DINOv2 features.
 
 ## 5. Limitations, Independent Reflection and Own Experiment
 
@@ -134,7 +163,7 @@ The two hyperparameters $k$ and $\gamma_r$ control the balance. A small $k$ and 
 
 ## References
 
-> TODO: full reference list. Venues to verify before submission: LESS (ICML 2024?), FreeSel (NeurIPS 2023).
+> TODO: complete the list (HDBSCAN, GLOSH, DINOv2, CLIP, UMAP, FAISS, DataComp). Venues of LESS (PMLR v235 = ICML 2024) and FreeSel (NeurIPS 2023) verified via OpenAlex on 2026-12-13.
 
 - Abbas, A., Tirumala, K., Simig, D., Ganguli, S., Morcos, A. S. SemDeDup: Data-efficient learning at web-scale through semantic deduplication. 2023.
 - Liu, W., Zeng, W., He, K., Jiang, Y., He, J. What makes good data for alignment? A comprehensive study of automatic data selection in instruction tuning (DEITA). ICLR 2024.
@@ -144,7 +173,7 @@ The two hyperparameters $k$ and $\gamma_r$ control the balance. A small $k$ and 
 - Sener, O., Savarese, S. Active learning for convolutional neural networks: A core-set approach. ICLR 2018.
 - Sorscher, B., Geirhos, R., Shekhar, S., Ganguli, S., Morcos, A. Beyond neural scaling laws: beating power law scaling via data pruning. NeurIPS 2022.
 - Toneva, M., Sordoni, A., Combes, R. T. d., Trischler, A., Bengio, Y., Gordon, G. J. An empirical study of example forgetting during deep neural network learning. ICLR 2019.
-- Xia, M., Malladi, S., Gururangan, S., Arora, S., Chen, D. LESS: Selecting influential data for targeted instruction tuning. 2024.
+- Xia, M., Malladi, S., Gururangan, S., Arora, S., Chen, D. LESS: Selecting influential data for targeted instruction tuning. ICML 2024.
 - Xia, X., Liu, J., Yu, J., Shen, X., Han, B., Liu, T. Moderate coreset: A universal method of data selection for real-world data-efficient deep learning. ICLR 2023.
 - Xie, Y., Ding, M., Tomizuka, M., Zhan, W. Towards free data selection with general-purpose models (FreeSel). NeurIPS 2023.
 - Yu, S., Chen, L., Ahmadian, S., Fadaee, M. Diversify and conquer: Diversity-centric data selection with iterative refinement. ICML 2025.

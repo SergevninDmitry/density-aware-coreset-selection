@@ -49,7 +49,7 @@ The course requires papers from 2024–2026, mainly from CCF-A venues. The cours
 - Key finding: **"cluster, then sample randomly from each cluster"** already matches sophisticated selectors, without costly LLM scoring. Reports +7% over random and +3.8% over SOTA selection.
 - **Relevance:** direct evidence that cluster-based diversity is a strong baseline. Our k-means baseline (B1) is exactly this simplest variant.
 
-### 5. LESS: Selecting Influential Data for Targeted Instruction Tuning ⚠️ (2024, ICML 2024 per memory; search showed an iclr.cc page, so verify)
+### 5. LESS: Selecting Influential Data for Targeted Instruction Tuning ✅ ICML 2024 (PMLR v235, verified via OpenAlex 2026-12-13)
 - Authors: Mengzhou Xia, Sadhika Malladi, Suchin Gururangan, Sanjeev Arora, Danqi Chen
 - Links: [arXiv 2402.04333](https://arxiv.org/abs/2402.04333) · code: `github.com/princeton-nlp/LESS`
 - **Gradient-based** (influence) selection: LoRA warm-up → low-rank gradient features → similarity to target-task gradients → select the top 5%. Training on about 5% of the data often beats training on the full dataset.
