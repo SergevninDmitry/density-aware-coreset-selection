@@ -1,0 +1,17 @@
+embedding,reduction,reduce_seconds,clustering,seconds,n_clusters,noise_frac,size_min,size_median,size_max,ari_clustered,nmi_clustered,purity,backend
+dinov2_s,pca50,1.5,kmeans k=10,0.56,10,0.0,4359,4821,6529,0.8293,0.8555,0.9192,
+dinov2_s,pca50,1.5,kmeans k=100,4.95,100,0.0,288,492,847,0.158,0.6112,0.9401,
+dinov2_s,pca50,1.5,hdbscan mcs=25 eom,60.54,16,0.619,29,911,3899,0.9734,0.9624,0.994,hdbscan
+dinov2_s,pca50,1.5,hdbscan mcs=50 eom,57.15,10,0.5447,486,1395,7532,0.7805,0.9242,0.8336,hdbscan
+dinov2_s,pca50,1.5,hdbscan mcs=100 eom,59.11,10,0.6168,519,1159,5691,0.8196,0.9338,0.8594,hdbscan
+dinov2_s,pca50,1.5,hdbscan mcs=200 eom,58.54,4,0.4855,250,1946,21582,0.0973,0.3798,0.3093,hdbscan
+dinov2_s,pca50,1.5,hdbscan mcs=50 leaf,56.74,19,0.775,53,232,3775,0.9537,0.9346,0.999,hdbscan
+dinov2_s,pca50,1.5,hdbscan mcs=100 leaf,58.7,14,0.7322,199,616,3594,0.9585,0.9551,0.9972,hdbscan
+dinov2_s,umap10,152.25,kmeans k=10,0.17,10,0.0,4466,4966,5677,0.9111,0.9137,0.9587,
+dinov2_s,umap10,152.25,kmeans k=100,1.8,100,0.0,162,477,1450,0.1784,0.6318,0.9602,
+dinov2_s,umap10,152.25,hdbscan mcs=25 eom,1.8,25,0.0279,25,355,15571,0.6065,0.8011,0.7691,hdbscan
+dinov2_s,umap10,152.25,hdbscan mcs=50 eom,1.79,18,0.0154,81,793,15571,0.6212,0.8159,0.7718,hdbscan
+dinov2_s,umap10,152.25,hdbscan mcs=100 eom,2.11,12,0.0051,395,2728,15571,0.5682,0.7903,0.6773,hdbscan
+dinov2_s,umap10,152.25,hdbscan mcs=200 eom,2.6,13,0.0065,390,2742,15571,0.6211,0.8206,0.7736,hdbscan
+dinov2_s,umap10,152.25,hdbscan mcs=50 leaf,1.82,99,0.5458,50,161,1233,0.2682,0.673,0.9831,hdbscan
+dinov2_s,umap10,152.25,hdbscan mcs=100 leaf,1.98,64,0.5196,100,293,1151,0.3319,0.71,0.9825,hdbscan

@@ -34,3 +34,5 @@ methods:
   - {name: hdb_mcs25,  fn: hdbscan, params: {min_cluster_size: 25,  allocation: sqrt, within: stratified, noise: prop}}
   - {name: hdb_mcs100, fn: hdbscan, params: {min_cluster_size: 100, allocation: sqrt, within: stratified, noise: prop}}
   - {name: hdb_mcs200, fn: hdbscan, params: {min_cluster_size: 200, allocation: sqrt, within: stratified, noise: prop}}
+  # cluster selection: "leaf" returns many small, pure clusters instead of the most stable large ones
+  - {name: hdb_leaf,   fn: hdbscan, params: {cluster_selection_method: leaf, allocation: sqrt, within: stratified, noise: prop}}

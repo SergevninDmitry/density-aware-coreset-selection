@@ -1,0 +1,24 @@
+# RQ3: UMAP-10 (on top of PCA-50) instead of PCA-50, DINOv2 embeddings, 20% budget.
+name: repr_umap
+dataset: cifar10
+embedding: dinov2_s
+reduction: {method: umap, dim: 10}
+budgets: [0.2]
+seeds: [0, 1, 2]
+trainers: [linear_probe, resnet]
+
+resnet:
+  schedule: equal_steps
+  steps: 8000           # same as main.yaml
+  batch_size: 256
+  lr: 0.1
+  weight_decay: 5.0e-4
+
+linear_probe:
+  steps: 500
+  lr: 0.01
+
+# random needs no run: its subsets do not depend on the features (same as main.yaml at 20%)
+methods:
+  - {name: kmeans100, fn: kmeans, params: {k: 100}}
+  - {name: hdb_sqrt,  fn: hdbscan, params: {allocation: sqrt, within: stratified, noise: prop}}
