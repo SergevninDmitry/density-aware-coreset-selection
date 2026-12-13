@@ -204,6 +204,29 @@ def run_hdbscan(X, cache, min_cluster_size: int, min_samples: int | None, method
     return cache[key]
 
 
+def nearest_labelled(X: np.ndarray, labels: np.ndarray, chunk: int = 4096) -> np.ndarray:
+    """Give every noise point (label < 0) the label of its nearest clustered point (GPU)."""
+    out = labels.copy()
+    noise, ref = np.flatnonzero(labels < 0), np.flatnonzero(labels >= 0)
+    if len(noise) == 0 or len(ref) == 0:
+        return out
+    dev = _device()
+    xr = torch.from_numpy(X[ref]).to(dev)
+    for i in range(0, len(noise), chunk):
+        q = torch.from_numpy(X[noise[i : i + chunk]]).to(dev)
+        out[noise[i : i + chunk]] = labels[ref[torch.cdist(q, xr).argmin(1).cpu().numpy()]]
+    return out
+
+
+def trim_outliers(outlier: np.ndarray, trim: float) -> np.ndarray:
+    """Boolean mask of points kept after removing the `trim` fraction with the highest outlier score."""
+    keep = np.ones(len(outlier), dtype=bool)
+    n_cut = int(round(trim * len(outlier)))
+    if n_cut > 0:
+        keep[np.argsort(-outlier, kind="stable")[:n_cut]] = False
+    return keep
+
+
 def select_hdbscan(
     X,
     n,
@@ -215,6 +238,7 @@ def select_hdbscan(
     allocation: str = "sqrt",
     within: str = "stratified",
     noise: str | float = "prop",
+    trim: float = 0.0,
 ):
     """Density-aware selection with HDBSCAN (our method).
 
@@ -222,14 +246,26 @@ def select_hdbscan(
                 "prop" (size), "sqrt" (sqrt(size): favours small modes), "equal"
     within      sampling inside a cluster: "random", "stratified" (along GLOSH score), "core"
     noise       budget share for HDBSCAN noise points: "drop" (0), "prop"
-                (their share of the pool) or a float fraction of the budget
+                (their share of the pool), a float fraction of the budget, or
+                "assign": every noise point joins the cluster of its nearest clustered point
+    trim        fraction of the pool with the highest GLOSH score removed before
+                selection (density analogue of hard-example pruning; v2 of the method)
     If the clustered points cannot absorb the budget, the remainder is filled
     from the unselected points in order of increasing outlier score.
     """
     labels, outlier, fit_s, backend = run_hdbscan(
         X, cache, min_cluster_size, min_samples, cluster_selection_method
     )
-    noise_idx = np.flatnonzero(labels < 0)
+    noise_frac_raw = float((labels < 0).mean())
+    if noise == "assign":
+        key = ("assign", min_cluster_size, min_samples, cluster_selection_method)
+        if key not in cache:
+            cache[key] = nearest_labelled(X, labels)
+        labels = cache[key]
+        noise = "drop"  # nothing is left in the noise set
+    if trim > 0:
+        labels = np.where(trim_outliers(outlier, trim), labels, -2)  # -2: trimmed, never selected
+    noise_idx = np.flatnonzero(labels == -1)
     cluster_ids = np.unique(labels[labels >= 0])
     groups = [np.flatnonzero(labels == c) for c in cluster_ids]
     sizes = np.array([len(g) for g in groups])
@@ -255,10 +291,43 @@ def select_hdbscan(
         idx = np.concatenate([idx, rest[np.argsort(outlier[rest], kind="stable")[:n_filled]]])
     return np.sort(idx.astype(np.int64)), {
         "n_clusters": int(len(cluster_ids)),
-        "noise_frac": round(noise_frac, 4),
+        "noise_frac": round(noise_frac_raw, 4),
         "n_noise_selected": int(n_noise),
         "n_filled": int(max(n_filled, 0)),
         "cluster_seconds": round(fit_s, 2),
+        "backend": backend,
+    }
+
+
+def select_kmeans_glosh(
+    X,
+    n,
+    rng,
+    cache,
+    k: int = 100,
+    trim: float = 0.1,
+    allocation: str = "prop",
+    within: str = "stratified",
+    min_cluster_size: int = 50,
+    kmeans_seed: int = 0,
+):
+    """Hybrid: k-means partition and allocation, HDBSCAN/GLOSH outlier scores inside.
+
+    Isolates what density adds beyond the partition: the k-means baseline's clusters
+    and proportional allocation are kept; the `trim` fraction of the pool with the
+    highest GLOSH score is removed, and each cluster is sampled stratified by GLOSH.
+    """
+    km_labels, _, km_s = _kmeans(X, k, kmeans_seed, cache)
+    _, outlier, hdb_s, backend = run_hdbscan(X, cache, min_cluster_size, None, "eom")
+    keep = trim_outliers(outlier, trim)
+    groups = [np.flatnonzero((km_labels == c) & keep) for c in range(k)]
+    sizes = np.array([len(g) for g in groups])
+    weights = {"prop": sizes, "sqrt": np.sqrt(sizes), "equal": (sizes > 0).astype(float)}[allocation]
+    alloc = allocate(sizes, weights, n)
+    idx = np.concatenate([sample_within(g, a, rng, within, outlier) for g, a in zip(groups, alloc)])
+    return np.sort(idx.astype(np.int64)), {
+        "n_clusters": k,
+        "cluster_seconds": round(km_s + hdb_s, 2),
         "backend": backend,
     }
 
@@ -270,4 +339,5 @@ SELECTORS = {
     "kcenter": select_kcenter,
     "d2_lite": select_d2_lite,
     "hdbscan": select_hdbscan,
+    "kmeans_glosh": select_kmeans_glosh,
 }

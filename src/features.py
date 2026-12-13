@@ -54,3 +54,15 @@ def reduce(dataset: str, model: str, method: str = "pca", dim: int = 50, seed: i
     np.save(cache, z)
     meta_path.write_text(json.dumps({"seconds": round(t.seconds, 2), "shape": list(z.shape)}))
     return z, t.seconds
+
+
+def reduce_subset(dataset: str, model: str, idx: np.ndarray, method: str = "pca", dim: int = 50, seed: int = 0):
+    """Like `reduce`, but fitted on the sub-pool `idx` only (label-free; not cached)."""
+    if method != "pca":
+        raise ValueError("sub-pools support PCA only")
+    from sklearn.decomposition import PCA
+
+    x = l2_normalize(load_embeddings(dataset, model, "train")[idx])
+    with Timer() as t:
+        z = PCA(n_components=dim, random_state=seed).fit_transform(x)
+    return np.ascontiguousarray(z, dtype=np.float32), t.seconds

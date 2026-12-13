@@ -24,3 +24,18 @@ def load_arrays(name: str):
         (np.asarray(te.data), np.asarray(te.targets, dtype=np.int64)),
         n_classes,
     )
+
+
+def long_tail_indices(y: np.ndarray, n_classes: int, imbalance: float, seed: int = 0) -> np.ndarray:
+    """Indices of a long-tailed sub-pool (as in CIFAR-10-LT, Cao et al. 2019).
+
+    Class c keeps n_max * imbalance^(-c / (C - 1)) samples, so class 0 keeps all of
+    its samples and the last class keeps n_max / imbalance. The test set stays balanced.
+    """
+    rng = np.random.default_rng(seed)
+    n_max = int(np.bincount(y, minlength=n_classes).max())
+    idx = []
+    for c in range(n_classes):
+        n_c = int(n_max * imbalance ** (-c / (n_classes - 1)))
+        idx.append(rng.choice(np.flatnonzero(y == c), size=n_c, replace=False))
+    return np.sort(np.concatenate(idx))

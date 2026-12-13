@@ -22,8 +22,8 @@ import torch
 import yaml
 
 from common import RESULTS_DIR, get_device
-from data import load_arrays
-from features import load_embeddings, reduce
+from data import load_arrays, long_tail_indices
+from features import load_embeddings, reduce, reduce_subset
 from selection import SELECTORS
 from train import train_linear_probe, train_resnet
 
@@ -85,10 +85,20 @@ def main():
     ds, emb_model = cfg["dataset"], cfg["embedding"]
     red = cfg.get("reduction", {"method": "pca", "dim": 50})
     (x_tr, y_tr), (x_te, y_te), n_classes = load_arrays(ds)
-    X, reduce_s = reduce(ds, emb_model, red["method"], red["dim"])
     trainers = cfg["trainers"]
     if "linear_probe" in trainers:
         emb_tr, emb_te = load_embeddings(ds, emb_model, "train"), load_embeddings(ds, emb_model, "test")
+    pool_cfg = cfg.get("pool")  # optional sub-pool, e.g. {imbalance: 100, seed: 0} for CIFAR-10-LT
+    if pool_cfg:
+        pool = long_tail_indices(y_tr, n_classes, float(pool_cfg["imbalance"]), int(pool_cfg.get("seed", 0)))
+        np.save(out_dir / "pool_indices.npy", pool)  # selections below index into this pool
+        x_tr, y_tr = x_tr[pool], y_tr[pool]
+        if "linear_probe" in trainers:
+            emb_tr = emb_tr[pool]
+        X, reduce_s = reduce_subset(ds, emb_model, pool, red["method"], red["dim"])
+        print(f"pool: {len(pool)} samples, class counts {np.bincount(y_tr, minlength=n_classes).tolist()}")
+    else:
+        X, reduce_s = reduce(ds, emb_model, red["method"], red["dim"])
 
     jobs = [j for k, j in enumerate(build_jobs(cfg)) if k % shard_n == shard_i]
     done = load_done(out_dir)
@@ -120,6 +130,7 @@ def main():
                 "name": cfg["name"], "dataset": ds, "embedding": emb_model,
                 "reduction": f"{red['method']}{red['dim']}", "method": m["name"], "fn": m["fn"],
                 "params": m.get("params", {}), "budget": budget, "n_selected": n_sel, "seed": seed,
+                "pool_size": len(X),
                 "trainer": trainer, "select_seconds": round(select_s, 2), **info, **diag, **res,
                 "gpu": torch.cuda.get_device_name(0) if torch.cuda.is_available() else "cpu",
             }
