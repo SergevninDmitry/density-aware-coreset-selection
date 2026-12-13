@@ -1,5 +1,5 @@
 # Main comparison: all methods x 3 budgets x 3 seeds (run on L4/A100).
-# resnet.steps is a placeholder: set it after timing the smoke run.
+# resnet.steps: 8000 (~41 full-data epochs of compute for every budget; 34 ms/step on an L4).
 name: main
 dataset: cifar10
 embedding: dinov2_s
@@ -10,7 +10,7 @@ trainers: [linear_probe, resnet]
 
 resnet:
   schedule: equal_steps
-  steps: 5000           # ~25 full-data epochs of compute for every budget
+  steps: 8000           # ~41 full-data epochs of compute for every budget
   batch_size: 256
   lr: 0.1
   weight_decay: 5.0e-4

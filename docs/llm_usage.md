@@ -10,6 +10,7 @@ Keep this log up to date. Add a row whenever an LLM is used.
 | 2026-12-04 | Claude Code (Anthropic, `claude-opus-5-5`) | Scaffolding the repository, drafting the experiment design and report outline | `README.md`, `docs/*.md`, `notes/*.md` | Reviewed by me; design decisions to be confirmed during the experiment |
 
 | 2026-12-04 | Claude Code (Anthropic, `claude-opus-5-5`) | Writing the experiment code and running it on the Lightning AI studio | All files in `src/` and `configs/` (embedding extraction, selection methods incl. the HDBSCAN method, ResNet-18/linear-probe training, grid runner, summary) | Unit checks on synthetic blobs (exact budgets, no duplicates, HDBSCAN recovers 3 clusters); end-to-end smoke run on CIFAR-10. Still to do by me: read and understand every function before the main runs |
+| 2026-12-06 | Claude Code (Anthropic, `claude-opus-5-5`) | Syncing the Lightning AI studio with the repo, timing ResNet-18 training on the L4 GPU, choosing the step budget, launching the main and ablation grids | `resnet.steps` set to 8000 in `configs/main.yaml` and `configs/ablation.yaml` (34 ms/step measured on an L4); run script for both grids | Timing measured on the server; step budget checked against the 40–60 epoch range in `experiment_design.md`; results to be checked by me |
 
 ## Policy for the rest of the project
 - Any LLM-generated code is read, tested and understood before it is used. Note which files or functions were LLM-assisted.

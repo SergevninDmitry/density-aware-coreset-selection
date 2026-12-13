@@ -9,7 +9,7 @@ trainers: [linear_probe, resnet]
 
 resnet:
   schedule: equal_steps
-  steps: 5000
+  steps: 8000           # same as main.yaml, so hdb_sqrt at 20% is comparable
   batch_size: 256
   lr: 0.1
   weight_decay: 5.0e-4
