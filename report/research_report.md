@@ -36,7 +36,7 @@ This report asks three questions:
 
 The contributions are as follows. Chapter 2 organises the literature into a taxonomy by selection signal and cost, covering both image coreset selection and data selection for large language models. Chapter 3 analyses D² Pruning and ELFS in depth, using the same five aspects for each: method, cost, experimental setting, findings and applicability. It shows that label-free D² reduces to ranking by a fixed-bandwidth density estimate. Chapter 4 compares the methods side by side and argues that every one of them relies on a single structural assumption about the embedding space. Chapter 5 presents our own experiment, in which a density-aware HDBSCAN selector is compared with random, k-means, k-Center and D²-style selection on CIFAR-10 and on a long-tailed variant of it. It also discusses limitations and open questions. Chapter 6 concludes.
 
-> TODO after the results: add one or two sentences here that summarise the main experimental finding.
+The main experimental finding is conditional. On balanced CIFAR-10, the density-aware selector is at best equal to random selection, but on a long-tailed pool it beats random by 4–5 points and k-means by 2–4.5 points, because it allocates more of the budget to rare classes that form their own dense regions. The experiment also shows that the points HDBSCAN labels as noise are hard but useful examples: dropping them costs 5–7 points.
 
 Figure 1 summarises the label-free selection pipeline that is used throughout the report and in the experiment. Images are embedded by a frozen encoder, a selector chooses a subset without labels, only that subset is annotated, and a model is trained on it from scratch.
 
@@ -76,7 +76,7 @@ The literature can be organised by the signal a method uses to score or group sa
 | Learned quality scorers (LLM data) | scores from a trained scorer model, plus a diversity filter | no | scorer training | DEITA (Liu et al., 2024) |
 | Cluster-based reweighting | cluster membership, cluster weights updated during training | no | yes | Diversify and Conquer (Yu et al., 2025) |
 
-*Figure 2 (own drawing, to be added): the same families arranged along two axes, "needs labels" and "needs training", with the cost of each family indicated.*
+*Figure 2 (`report/figures/fig2_taxonomy.png`, own drawing): the same families arranged along two axes, "needs labels" and "needs training", with the cost of each family indicated.*
 
 **Random sampling** is the reference point for every other family. It is unbiased, has zero cost, and, as Chapter 3 shows, it is surprisingly hard to beat when most of the data is removed.
 
@@ -114,7 +114,7 @@ Two papers are analysed in detail: D² Pruning (ICLR 2024) and ELFS (ICLR 2025).
 
 The two hyperparameters $k$ and $\gamma_r$ control the balance. A small $k$ and a large $\gamma_r$ (weak penalties) keep the coreset close to "hardest first". A large $k$ and a small $\gamma_r$ spread the budget widely over the graph.
 
-*Figure 3 (redrawn after Maharana et al., 2024, Fig. 1, to be added): graph initialisation, forward message passing, and selection with reverse message passing.*
+*Figure 3 (`report/figures/fig3_d2.png`, redrawn after Maharana et al., 2024, Fig. 1): graph initialisation, forward message passing, and selection with reverse message passing.*
 
 **Computational cost.** The expensive part is the k-NN graph. The authors compute it with PyTorch on one A100 GPU in under 2 minutes for CIFAR-10/100 and about 12 minutes for ImageNet-1K. For the 12.8 million image–text pairs of DataComp-small they use a CPU FAISS index, which takes about 55 minutes with 8 workers. The selection loop is linear in $N$ in their optimised implementation and takes under 5 minutes on DataComp. For the supervised variant, however, these numbers hide the main cost: the difficulty scores come from a model trained on the full labelled dataset, and the best $(k, \gamma_r)$ is chosen by a sweep over $k \in \{1, 5, 10, 15\}$ and $\gamma_r \in \{0, 0.1, \dots, 1.0\}$. Each point of that sweep means training a model on a candidate coreset.
 
@@ -137,7 +137,7 @@ The two hyperparameters $k$ and $\gamma_r$ control the balance. A small $k$ and 
 3. *Double-end pruning.* Pseudo-labels are noisy, and the authors show this shifts the score distribution: with pseudo-label scores, CCS selects too many easy samples compared with CCS on true labels. ELFS therefore first removes the $\beta$ hardest samples and then removes the easiest ones until the budget is met.
 4. *Label-free choice of $\beta$.* The pseudo-labelled pool is split 90/10. Candidate coresets for each $\beta$ are trained on pseudo-labels and evaluated on the pseudo-labelled validation split. The best $\beta$ is then used on the full pool.
 
-*Figure 4 (redrawn after Zheng et al., 2025, Fig. 2, to be added): encoder → k-NN → deep clustering → proxy training → AUM scores → double-end pruning → annotation.*
+*Figure 4 (`report/figures/fig4_elfs.png`, redrawn after Zheng et al., 2025, Fig. 2): encoder → k-NN → deep clustering → proxy training → AUM scores → double-end pruning → annotation.*
 
 **Computational cost.** ELFS is much more expensive than any geometry-based method, and the cost lies outside the selection step itself. It requires (a) deep clustering, 200 epochs of training 50 heads on the embeddings; (b) at least one full training run of a ResNet on the whole pseudo-labelled pool to record AUM; and (c) a grid search over $\beta$, where each candidate needs another training run. The authors report that the $\beta$ search for a single pruning rate on ImageNet-1K takes about 17 hours on four A6000 GPUs. Their argument is that this cost is small compared with the cost of human annotation. That is true when annotation is the bottleneck. It is not true when selection must be repeated often, for example on a stream of new data, or when the pool is much larger than ImageNet.
 
@@ -166,8 +166,8 @@ Table 2 places the two analysed papers next to the two simplest label-free strat
 | Training before selection | none | none | deep clustering (200 epochs, 50 heads) + full proxy training + one training run per $\beta$ candidate | none |
 | Selection cost | about 5 s ($k$ = 100) | under 2 min for kNN on CIFAR (A100) | about 17 h on 4 × A6000 for the $\beta$ search of one pruning rate on ImageNet-1K | about 57 s on PCA-50; about 2 s on UMAP-10 (+150 s for UMAP) |
 | Hyperparameters | $k$ | $k$, $\gamma_f$, $\gamma_r$ (swept with labels in the paper) | $\beta$ (searched on pseudo-labels), clustering settings | `min_cluster_size`, allocation rule, noise share |
-| Reported strength | competitive with costly selectors for LLM instruction data | strong with supervised scores at 30–70% pruning | beats random at every pruning rate; largest gains at 80–90% pruning | to be measured (Chapter 5) |
-| Typical failure | splits dense regions finely, merges small modes | label-free form below random at 90% pruning on CIFAR-10 (71.4 vs 79.0%) | collapses when clusters are wrong (k-means pseudo-labels: 29.0% vs 44.8% random on CIFAR-100 at 90%) | high noise share in high dimensions; merged clusters after UMAP |
+| Reported strength | competitive with costly selectors for LLM instruction data | strong with supervised scores at 30–70% pruning | beats random at every pruning rate; largest gains at 80–90% pruning | equal to random on balanced CIFAR-10; +4–5 points over random on a long-tailed pool (Chapter 5) |
+| Typical failure | splits dense regions finely, merges small modes | label-free form below random at 90% pruning on CIFAR-10 (71.4 vs 79.0%) | collapses when clusters are wrong (k-means pseudo-labels: 29.0% vs 44.8% random on CIFAR-100 at 90%) | loses rare classes that are not dense enough to form a cluster; merged clusters with CLIP features or UMAP |
 
 ### 4.1 Where the cost goes
 
@@ -187,11 +187,72 @@ The failure modes in Table 2 have a common cause: each method makes one structur
 
 ## 5. Limitations, Independent Reflection and Own Experiment
 
-> TODO (target ~1,200 words). Write after the main and ablation grids finish.
+### 5.1 Limitations of current label-free methods
+
+The previous chapters point to five limitations shared by the methods in this field.
+
+**A single structural assumption.** As Section 4.3 argued, each method reads the embedding space through one fixed lens. k-means assumes compact clusters of similar size and a known $k$. Label-free D² assumes that a single kernel bandwidth describes density everywhere. ELFS assumes that the data splits into $C$ class-like clusters. None of these assumptions is checked before selection, and none of the papers reports what happens when it is violated, except indirectly: ELFS shows that its accuracy collapses when the pseudo-labels are poor.
+
+**Dependence on the encoder.** The encoder often matters more than the selection algorithm. In ELFS, replacing SwAV with DINO embeddings changes the result by 4.8 points at 90% pruning on CIFAR-10, more than the gain of the method over random. Every label-free method inherits the blind spots of its encoder. If two classes are not separated in embedding space, no geometry-based selector can balance them.
+
+**Random is a strong baseline.** At moderate pruning rates, random selection is within one or two points of the best methods in every paper we read. It costs nothing, needs no tuning and keeps the class distribution of the pool. A new method must therefore be judged on where it beats random, not on its mean accuracy.
+
+**Hidden tuning with labels.** Supervised D² tunes $(k, \gamma_r)$ by training many models with labels, and ELFS searches $\beta$ by training one model per candidate. A method that is "label-free" at selection time but tuned with labelled validation runs is not fully label-free in practice, and its tuning cost can exceed the cost of the selection itself.
+
+**Scale.** kNN graphs and HDBSCAN both need neighbour queries over the whole pool. For millions or billions of samples this requires approximate indexes, GPU implementations or a lower dimension, and the effect of these approximations on selection quality is rarely measured.
+
+### 5.2 Own idea: density-aware selection
+
+Our idea addresses the first limitation. Instead of assuming one scale, we let a density-based clustering algorithm find the structure. HDBSCAN builds a hierarchy of clusters of different densities, keeps the most stable ones, labels points outside any stable cluster as noise and gives every point an outlier score (GLOSH). Our selector splits the budget across the clusters with weights proportional to the square root of their size, so that small clusters receive more than their proportional share. It samples each cluster across its range of outlier scores, and it gives the noise set its share of the pool. The method uses no labels, no training and no number of classes. Its only real parameter is `min_cluster_size`. The algorithm and its variants are described in the experiment report (Section 4).
+
+### 5.3 Summary of our experiment
+
+We compared the method with random, k-means, k-Center and a label-free version of D² on CIFAR-10 with DINOv2 embeddings, keeping 10%, 20% and 30% of the data and training ResNet-18 from scratch on each subset (3 seeds). To test the hypothesis where it should apply, we also built a long-tailed pool, CIFAR-10-LT, with an imbalance ratio of 100. Table 3 and Figures 5–6 summarise the results; the full analysis is in the experiment report.
+
+**Table 3. Main results of our experiment, ResNet-18 test accuracy (%) and paired difference from random selection (same seed).** Full data: 93.98% (CIFAR-10), 72.51% (CIFAR-10-LT).
+
+| Pool | Budget | Random | k-means | Best other baseline | HDBSCAN (ours) |
+|---|---|---|---|---|---|
+| CIFAR-10 | 10% | 82.77 | 82.88 (+0.11) | D²-lite 80.82 (−1.95) | **83.34 (+0.57)** |
+| CIFAR-10 | 20% | 86.86 | 86.77 (−0.09) | D²-lite **87.27 (+0.41)** | 87.13 (+0.28) |
+| CIFAR-10 | 30% | 90.12 | 89.90 (−0.22) | D²-lite **90.53 (+0.41)** | 90.06 (−0.06) |
+| CIFAR-10-LT | 10% | 35.00 | 37.98 (+2.98) | – | **40.23 (+5.24)** |
+| CIFAR-10-LT | 20% | 47.00 | 48.40 (+1.39) | – | **51.47 (+4.46)** |
+| CIFAR-10-LT | 30% | 53.58 | 54.55 (+0.97) | – | **59.01 (+5.44)** |
+
+*For CIFAR-10-LT the HDBSCAN column shows the better of our two variants (v1 at 20%, v2 at 10% and 30%); both variants beat random in all 18 paired comparisons.*
+
+![Figure 5](figures/fig_acc_vs_budget.png)
+
+*Figure 5 (own experiment): CIFAR-10, accuracy against budget (a) and paired difference from random (b).*
+
+![Figure 6](figures/fig_lt.png)
+
+*Figure 6 (own experiment): CIFAR-10-LT, paired difference from random (a) and per-class accuracy at 30% (b).*
+
+Four findings stand out.
+
+**First, on balanced data there is little to gain.** On CIFAR-10, all methods are within a few tenths of a point of random at 20–30%, and the differences are of the same size as the seed-to-seed spread. Our method is the best one at 10% and beats random in every seed there, but only by 0.6 points. The coverage-oriented baselines, k-Center and D²-lite, fall 2–3 points below random at 10%, which agrees with the findings of CCS and ELFS at high pruning rates. The reason is structural: with DINOv2 features, the ten CIFAR-10 classes form compact, similar-sized clusters, which is exactly what k-means and random sampling assume.
+
+**Second, on imbalanced data the density-aware method clearly helps.** On CIFAR-10-LT, our method beats random by 4–5 points at every budget, while k-means gains only 1–3 points. The mechanism is visible in the selected subsets. k-means with proportional allocation reproduces the imbalance of the pool. HDBSCAN finds rare classes that form their own dense regions, such as horse and ship, as separate clusters, and the square-root allocation gives them two to three times more images than random selection does. Their accuracy rises by 20–25 points. This is the advantage over fixed-scale methods that motivated the idea.
+
+**Third, "noise" is not noise.** In 50 dimensions, HDBSCAN labels about half of CIFAR-10 as noise and keeps only the dense core of each class as a cluster. Dropping the noise points, or sampling only the cluster cores, costs 5–7 points, much more than any difference between methods. The images that a density model calls outliers are mostly hard but correct examples, and the network needs them. Removing the 10% of images with the highest outlier scores, which mimics the hard-example pruning of ELFS, did not help on balanced data either. A geometric outlier score is not a substitute for a training-dynamics difficulty score.
+
+**Fourth, the method has its own failure modes.** The rarest class of CIFAR-10-LT, trucks, with 50 images, sits next to the large car class in embedding space and is not found as a separate cluster. Our method selects fewer trucks than random selection does. With CLIP features or UMAP reduction, HDBSCAN merges several classes into one large cluster, the square-root allocation under-samples it, and the method loses about one point to k-means. On the positive side, these failures can be seen without labels: the share of the pool in the largest cluster and the noise fraction are known before any training. Finally, the method costs 54 s on 50,000 points, which is ten times more than k-means but only a fifth of one training run, far below the cost of ELFS.
+
+### 5.4 Reflection and open questions
+
+The experiment changed our view of the problem in two ways. First, we had framed density-aware selection as a better *partition* of the embedding space. The ablation shows that, on balanced data, the partition hardly matters: the result barely changes between 4 and 19 clusters. What matters is how much of the budget goes to the sparse regions. Second, we expected outlier scores to identify harmful samples. On a clean dataset like CIFAR-10 they identify useful hard samples instead. Label-free methods probably need a different signal, such as the training dynamics used by ELFS, to separate harmful samples from merely difficult ones.
+
+Several questions remain open. Does the gain on the long tail hold for real imbalanced data, such as medical or industrial images, where rare classes may not form dense regions at all? Can the allocation rule be chosen automatically from label-free cluster diagnostics, switching to proportional allocation when one cluster is suspiciously large? How do HDBSCAN-based and training-dynamics-based signals combine, for example by using HDBSCAN clusters instead of k-means pseudo-labels in ELFS? And how does the method behave at the scale of millions of samples, where approximate neighbour search and GPU clustering are necessary?
 
 ## 6. Conclusion and Future Work
 
-> TODO (target ~300 words).
+This report studied label-free coreset selection, the problem of choosing which unlabelled samples to annotate when the labelling budget is small. We organised the field by the signal each method uses and analysed two representative methods, D² Pruning and ELFS, in depth. The comparison showed that every method rests on one structural assumption about the embedding space: compact clusters, a single density scale, or class-like clusters. Its failures appear where that assumption is wrong.
+
+Our own experiment tested a density-aware alternative based on HDBSCAN. The answer to our third research question is conditional. On balanced, well-separated data such as CIFAR-10, the method is at best equal to random selection, except for a small gain at a 10% budget. On a long-tailed pool, it beats random by 4–5 points and k-means by 2–4.5 points, because it finds rare classes as separate density modes and allocates more of the budget to them. The method needs no labels, no training and almost no tuning, but two conditions must hold: the points HDBSCAN calls noise must be kept, and rare modes must be dense enough to be found.
+
+Three directions for future work follow. The first is to test the method on real imbalanced data, such as medical and industrial images, and on the data selection problem for large language models, where instruction datasets are highly redundant and imbalanced across tasks. The second is to make the selection incremental, so that new data can be added to an existing HDBSCAN hierarchy without re-clustering the whole pool. The third is scaling to billions of samples with approximate neighbour search and GPU-based density clustering, and measuring how these approximations affect the quality of the selected subset.
 
 <!-- MAIN TEXT END -->
 
@@ -237,7 +298,8 @@ This appendix is not part of the main text and is excluded from the word count.
 An LLM assistant (Claude Code, Anthropic, model `claude-opus-5-5`) was used in the preparation of this report, in the following ways:
 
 - **Literature:** reading the full texts of D² Pruning (arXiv:2310.07931) and ELFS (arXiv:2406.04273) and extracting method details, costs and numbers from their tables; checking publication venues in OpenAlex.
-- **Writing:** drafting chapters 1–4 from my outline (`docs/report_outline.md`) and my literature notes (`docs/literature.md`).
+- **Writing:** drafting chapters 1–4 from my outline (`docs/report_outline.md`) and my literature notes (`docs/literature.md`), and chapters 5–6 from the results of my experiment.
+- **Analysis:** summarising the experiment results for Chapter 5 (Table 3, Figures 5–6 are produced by `src/make_figures.py` from the run logs).
 - **Figures:** the scripts that draw Figures 1–4 (`src/make_diagrams.py`).
 - **Experiment:** see the separate experiment report (section 8) for the use of the LLM in code and analysis.
 
