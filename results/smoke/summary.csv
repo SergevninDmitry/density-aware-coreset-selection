@@ -1,0 +1,13 @@
+trainer,method,budget,acc_mean,acc_std,worst_class,entropy,coverage,select_s,train_s,n_seeds
+linear_probe,kmeans100,0.1,96.61,,93.3,1.0,0.38,5.45,0.6,1
+linear_probe,hdbscan_sqrt_strat,0.1,96.5,,91.9,0.992,0.381,55.0,0.51,1
+linear_probe,random,0.1,96.37,,91.0,1.0,0.38,0.0,0.57,1
+linear_probe,d2lite,0.1,96.36,,90.4,0.986,0.4,0.78,0.53,1
+linear_probe,kcenter,0.1,96.23,,91.9,0.957,0.411,1.58,0.52,1
+linear_probe,full,1.0,97.58,,94.9,1.0,0.0,0.0,1.22,1
+resnet,random,0.1,69.88,,54.9,1.0,0.38,0.0,23.01,1
+resnet,kmeans100,0.1,67.05,,46.1,1.0,0.38,5.45,24.02,1
+resnet,hdbscan_sqrt_strat,0.1,66.43,,51.8,0.992,0.381,55.0,23.79,1
+resnet,d2lite,0.1,63.9,,41.6,0.986,0.4,0.78,22.85,1
+resnet,kcenter,0.1,62.27,,47.0,0.957,0.411,1.58,23.68,1
+resnet,full,1.0,71.65,,50.8,1.0,0.0,0.0,22.56,1

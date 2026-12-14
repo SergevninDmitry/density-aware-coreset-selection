@@ -1,0 +1,13 @@
+name,dataset,embedding,reduction,method,fn,params,budget,n_selected,seed,trainer,select_seconds,class_entropy,min_class_count,max_class_count,coverage_mean,coverage_p95,test_acc,worst_class_acc,train_seconds,gpu,train_steps,epochs_equiv,final_loss,n_clusters,cluster_seconds,knn_seconds,noise_frac,n_noise_selected,n_filled,backend
+smoke,cifar10,dinov2_s,pca50,full,full,{},1.0,50000,0,linear_probe,0.0,1.0,5000,5000,0.00013,0.00049,97.58,94.9,1.22,Tesla T4,,,,,,,,,,
+smoke,cifar10,dinov2_s,pca50,full,full,{},1.0,50000,0,resnet,0.0,1.0,5000,5000,0.00013,0.00049,71.65,50.8,22.56,Tesla T4,300.0,1.53,0.7886,,,,,,,
+smoke,cifar10,dinov2_s,pca50,random,random,{},0.1,5000,0,linear_probe,0.0,0.9996,468,539,0.38018,0.52994,96.37,91.0,0.57,Tesla T4,,,,,,,,,,
+smoke,cifar10,dinov2_s,pca50,random,random,{},0.1,5000,0,resnet,0.0,0.9996,468,539,0.38018,0.52994,69.88,54.9,23.01,Tesla T4,300.0,15.0,0.5752,,,,,,,
+smoke,cifar10,dinov2_s,pca50,kmeans100,kmeans,"{""k"": 100}",0.1,5000,0,linear_probe,5.45,0.9999,487,515,0.38028,0.53242,96.61,93.3,0.6,Tesla T4,,,,100.0,5.38,,,,,
+smoke,cifar10,dinov2_s,pca50,kmeans100,kmeans,"{""k"": 100}",0.1,5000,0,resnet,5.45,0.9999,487,515,0.38028,0.53242,67.05,46.1,24.02,Tesla T4,300.0,15.0,0.839,100.0,5.38,,,,,
+smoke,cifar10,dinov2_s,pca50,kcenter,kcenter,{},0.1,5000,0,linear_probe,1.58,0.9572,254,871,0.4109,0.51584,96.23,91.9,0.52,Tesla T4,,,,,,,,,,
+smoke,cifar10,dinov2_s,pca50,kcenter,kcenter,{},0.1,5000,0,resnet,1.58,0.9572,254,871,0.4109,0.51584,62.27,47.0,23.68,Tesla T4,300.0,15.0,1.0067,,,,,,,
+smoke,cifar10,dinov2_s,pca50,d2lite,d2_lite,"{""k_nn"": 10, ""gamma"": 1.0, ""n_protos"": 100}",0.1,5000,0,linear_probe,0.78,0.9856,306,735,0.39963,0.52981,96.36,90.4,0.53,Tesla T4,,,,,5.38,0.67,,,,
+smoke,cifar10,dinov2_s,pca50,d2lite,d2_lite,"{""k_nn"": 10, ""gamma"": 1.0, ""n_protos"": 100}",0.1,5000,0,resnet,0.78,0.9856,306,735,0.39963,0.52981,63.9,41.6,22.85,Tesla T4,300.0,15.0,0.8935,,5.38,0.67,,,,
+smoke,cifar10,dinov2_s,pca50,hdbscan_sqrt_strat,hdbscan,"{""min_cluster_size"": 50, ""allocation"": ""sqrt"", ""within"": ""stratified"", ""noise"": ""prop""}",0.1,5000,0,linear_probe,55.0,0.9921,332,635,0.38083,0.53031,96.5,91.9,0.51,Tesla T4,,,,10.0,54.98,,0.5447,2723.0,0.0,hdbscan
+smoke,cifar10,dinov2_s,pca50,hdbscan_sqrt_strat,hdbscan,"{""min_cluster_size"": 50, ""allocation"": ""sqrt"", ""within"": ""stratified"", ""noise"": ""prop""}",0.1,5000,0,resnet,55.0,0.9921,332,635,0.38083,0.53031,66.43,51.8,23.79,Tesla T4,300.0,15.0,0.5497,10.0,54.98,,0.5447,2723.0,0.0,hdbscan

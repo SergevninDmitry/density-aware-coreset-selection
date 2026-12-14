@@ -1,0 +1,35 @@
+# Long-tailed pool (CIFAR-10-LT, imbalance 100: class sizes 5000 ... 50, about 12.4k images);
+# balanced CIFAR-10 test set. Tests the hypothesis where it applies: rare modes exist.
+# Settings fixed in advance: min_cluster_size scaled with pool size (50 * 12.4k / 50k ~ 12 -> 15);
+# 4000 steps (~80 epochs of the full pool; halves the cost; equal for every method).
+# Budgets are fractions of the pool. Selected indices refer to results/lt/pool_indices.npy.
+name: lt
+dataset: cifar10
+pool: {imbalance: 100, seed: 0}
+embedding: dinov2_s
+reduction: {method: pca, dim: 50}
+budgets: [0.1, 0.2, 0.3]
+seeds: [0, 1, 2]
+trainers: [linear_probe, resnet]
+
+resnet:
+  schedule: equal_steps
+  steps: 4000
+  batch_size: 256
+  lr: 0.1
+  weight_decay: 5.0e-4
+
+linear_probe:
+  steps: 500
+  lr: 0.01
+
+methods:
+  - {name: full,      fn: full}
+  - {name: random,    fn: random}
+  - {name: kmeans100, fn: kmeans, params: {k: 100}}
+  - {name: hdbscan_sqrt_strat, fn: hdbscan,
+     params: {min_cluster_size: 15, allocation: sqrt, within: stratified, noise: prop}}
+  - {name: hdb_trim,  fn: hdbscan,
+     params: {min_cluster_size: 15, noise: assign, trim: 0.1, allocation: sqrt, within: stratified}}
+  - {name: km_glosh,  fn: kmeans_glosh,
+     params: {k: 100, min_cluster_size: 15, trim: 0.1, allocation: prop, within: stratified}}

@@ -1,0 +1,25 @@
+# RQ3: CLIP ViT-B/32 embeddings instead of DINOv2 (PCA-50), 20% budget.
+# Note: the linear probe here is trained on CLIP features, so it is not comparable with main.yaml.
+name: repr_clip
+dataset: cifar10
+embedding: clip_b32
+reduction: {method: pca, dim: 50}
+budgets: [0.2]
+seeds: [0, 1, 2]
+trainers: [linear_probe, resnet]
+
+resnet:
+  schedule: equal_steps
+  steps: 8000           # same as main.yaml
+  batch_size: 256
+  lr: 0.1
+  weight_decay: 5.0e-4
+
+linear_probe:
+  steps: 500
+  lr: 0.01
+
+# random needs no run: its subsets do not depend on the features (same as main.yaml at 20%)
+methods:
+  - {name: kmeans100, fn: kmeans, params: {k: 100}}
+  - {name: hdb_sqrt,  fn: hdbscan, params: {allocation: sqrt, within: stratified, noise: prop}}

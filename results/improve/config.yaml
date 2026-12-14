@@ -1,0 +1,31 @@
+# Method v2, motivated by the clustering diagnostics (results/tables/clusters.md) and fixed
+# BEFORE seeing the main-grid results: on PCA-50, HDBSCAN labels 54% of the pool as noise,
+# so the all-or-nothing noise rule dominates the method.
+#   hdb_trim : noise points join their nearest cluster; the 10% of the pool with the highest
+#              GLOSH score is removed (density analogue of ELFS' hard pruning, beta = 0.1 as
+#              ELFS uses for CIFAR-10 with DINO); sqrt allocation; GLOSH-stratified sampling.
+#   km_glosh : k-means (k=100) partition and proportional allocation as in the k-means baseline,
+#              plus the same 10% GLOSH trim and GLOSH-stratified sampling inside clusters.
+# Same embeddings, budgets, seeds and training as main.yaml, so rows are directly comparable.
+name: improve
+dataset: cifar10
+embedding: dinov2_s
+reduction: {method: pca, dim: 50}
+budgets: [0.1, 0.2, 0.3]
+seeds: [0, 1, 2]
+trainers: [linear_probe, resnet]
+
+resnet:
+  schedule: equal_steps
+  steps: 8000
+  batch_size: 256
+  lr: 0.1
+  weight_decay: 5.0e-4
+
+linear_probe:
+  steps: 500
+  lr: 0.01
+
+methods:
+  - {name: hdb_trim, fn: hdbscan, params: {noise: assign, trim: 0.1, allocation: sqrt, within: stratified}}
+  - {name: km_glosh, fn: kmeans_glosh, params: {k: 100, trim: 0.1, allocation: prop, within: stratified}}

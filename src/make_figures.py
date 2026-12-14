@@ -222,7 +222,7 @@ def ablation(df_abl: pd.DataFrame, df_main: pd.DataFrame, budget: float = 0.2) -
             if m not in a.index:
                 continue
             r = a.loc[m]
-            lines.append(f"| {factor} | {label} | {pm(r.acc, r['std'], r.n)} (n={r.n}) | {r.worst:.1f} | "
+            lines.append(f"| {factor} | {label} | {pm(r.acc, r['std'], r.n)} (n={int(r.n)}) | {r.worst:.1f} | "
                          f"{info.loc[m, 'nc']} | {info.loc[m, 'nf']:.3f} |")
             rows.append((label, factor, r.acc, 0 if pd.isna(r["std"]) else r["std"]))
     (TAB_DIR / "ablation.md").write_text("\n".join(lines) + "\n", encoding="utf-8")
@@ -243,9 +243,9 @@ def ablation(df_abl: pd.DataFrame, df_main: pd.DataFrame, budget: float = 0.2) -
         y += 1
     for m, ls in [("random", ":"), ("kmeans100", "--")]:
         if m in refs.index:
-            ax.axvline(refs.loc[m, "acc"], color=METHODS[m][1], ls=ls, lw=1.2)
-            ax.text(refs.loc[m, "acc"], -0.6, f" {METHODS[m][0]} {refs.loc[m, 'acc']:.2f}", color=INK2,
-                    fontsize=7, rotation=0, va="top")
+            ax.axvline(refs.loc[m, "acc"], color=METHODS[m][1], ls=ls, lw=1.2,
+                       label=f"{METHODS[m][0]}: {refs.loc[m, 'acc']:.2f}")
+    ax.legend(loc="lower left", fontsize=7, title="main grid, same budget", title_fontsize=7)
     ax.set_yticks(yticks, ylabels)
     ax.set_ylim(y, -1.2)
     ax.grid(axis="y", visible=False)
@@ -253,6 +253,167 @@ def ablation(df_abl: pd.DataFrame, df_main: pd.DataFrame, budget: float = 0.2) -
     fig.tight_layout()
     fig.savefig(FIG_DIR / "fig_ablation.png")
     plt.close(fig)
+
+
+# ---------------------------------------------------------------- improve, long tail, representation
+
+EXTRA = {  # methods of the improve / lt grids -> (label, colour, marker)
+    "hdb_trim": ("HDBSCAN v2 (assign + trim)", "#0a4a9e", "o"),
+    "km_glosh": ("k-means + GLOSH trim", "#c0392b", "s"),
+}
+CLASSES = ["airplane", "automobile", "bird", "cat", "deer", "dog", "frog", "horse", "ship", "truck"]
+
+
+def style(m: str):
+    return METHODS.get(m) or EXTRA[m]
+
+
+def gap_table(df: pd.DataFrame, methods: list[str], title: str, note: str = "") -> list[str]:
+    """Accuracy, paired difference from random (per-seed values) and worst-class accuracy, ResNet only."""
+    d = df[df.trainer == "resnet"]
+    a = agg(d, ["method", "budget"])
+    budgets = sorted(b for b in a.budget.unique() if b < 1)
+    base = d[d.method == "random"].set_index(["budget", "seed"])["test_acc"]
+    lines = [f"### {title}", ""]
+    full = a[a.method == "full"]
+    if not full.empty:
+        r = full.iloc[0]
+        lines += [f"Full pool (100%): {pm(r.acc, r['std'], r.n)}, worst class {r.worst:.1f} (n = {int(r.n)} seeds)", ""]
+    if note:
+        lines += [note, ""]
+    lines += ["| Method | Budget | Accuracy | − random, per seed | mean | Worst class |", "|---|---|---|---|---|---|"]
+    for m in methods:
+        for b in budgets:
+            r = a[(a.method == m) & (a.budget == b)]
+            if r.empty:
+                continue
+            r = r.iloc[0]
+            runs = d[(d.method == m) & (d.budget == b)].sort_values("seed")
+            gaps = [t - base.get((b, s), np.nan) for t, s in zip(runs.test_acc, runs.seed)]
+            gtxt = "–" if m == "random" else " / ".join(f"{g:+.2f}" for g in gaps)
+            gm = "–" if m == "random" else f"{np.nanmean(gaps):+.2f}"
+            lines.append(f"| {style(m)[0]} | {b:.0%} | {pm(r.acc, r['std'], r.n)} | {gtxt} | {gm} | {r.worst:.1f} |")
+    return lines + [""]
+
+
+def improve_table(df_imp: pd.DataFrame, df_main: pd.DataFrame) -> None:
+    d = pd.concat([df_main[df_main.method.isin(["random", "kmeans100", "hdbscan_sqrt_strat"])], df_imp])
+    lines = gap_table(d, ["random", "kmeans100", "hdbscan_sqrt_strat", "hdb_trim", "km_glosh"],
+                      "Method v2 and the k-means/GLOSH hybrid on CIFAR-10, ResNet-18 test accuracy (%)",
+                      "Random, k-means and HDBSCAN v1 rows are from the main grid (same seeds, same training).")
+    (TAB_DIR / "improve.md").write_text("\n".join(lines) + "\n", encoding="utf-8")
+
+
+def lt_class_counts(df_lt: pd.DataFrame, name: str) -> pd.DataFrame | None:
+    """Mean number of selected images per class (needs CIFAR-10 labels in data/; skipped otherwise)."""
+    from common import DATA_DIR
+    if not (DATA_DIR / "cifar-10-batches-py").exists() or not (RESULTS_DIR / name / "pool_indices.npy").exists():
+        return None
+    from data import load_arrays
+    (_, y), _, _ = load_arrays("cifar10")
+    yp = y[np.load(RESULTS_DIR / name / "pool_indices.npy")]
+    rows = []
+    for (m, b), g in df_lt[df_lt.trainer == "resnet"].groupby(["method", "budget"]):
+        cs = [np.bincount(yp[np.load(RESULTS_DIR / name / "selections" / f"{m}_b{b}_s{s}.npy")], minlength=10)
+              for s in g.seed.unique()]
+        rows.append({"method": m, "budget": b, **{c: v for c, v in zip(CLASSES, np.mean(cs, 0))}})
+    rows.append({"method": "pool", "budget": 1.0, **dict(zip(CLASSES, np.bincount(yp, minlength=10)))})
+    return pd.DataFrame(rows)
+
+
+LT_METHODS = ["random", "kmeans100", "km_glosh", "hdbscan_sqrt_strat", "hdb_trim"]
+
+
+def lt_tables_and_figure(df_lt: pd.DataFrame, name: str = "lt", budget: float = 0.3) -> None:
+    lines = gap_table(df_lt, LT_METHODS, "CIFAR-10-LT (imbalance 100, 12,406 images), ResNet-18 test accuracy (%) "
+                      "on the balanced test set")
+    d = df_lt[df_lt.trainer == "resnet"]
+    pc = (d.groupby(["method", "budget"]).per_class_acc.apply(lambda s: np.mean(np.stack(s.values), 0))
+          .reset_index())
+    counts = lt_class_counts(df_lt, name)
+    lines += [f"### CIFAR-10-LT at {budget:.0%}: per-class test accuracy (%), mean over seeds", "",
+              "| Method | " + " | ".join(CLASSES) + " |", "|---|" + "---|" * 10]
+    full = pc[pc.method == "full"]
+    for m in ["full"] + LT_METHODS:
+        r = pc[(pc.method == m) & (pc.budget == (1.0 if m == "full" else budget))]
+        if not r.empty:
+            lab = "Full pool" if m == "full" else style(m)[0]
+            lines.append(f"| {lab} | " + " | ".join(f"{v:.1f}" for v in r.per_class_acc.iloc[0]) + " |")
+    if counts is not None:
+        lines += ["", f"### CIFAR-10-LT at {budget:.0%}: selected images per class, mean over seeds "
+                  "(labels used for analysis only)", "", "| Method | " + " | ".join(CLASSES) + " |", "|---|" + "---|" * 10]
+        for m in ["pool"] + LT_METHODS:
+            r = counts[(counts.method == m) & (counts.budget == (1.0 if m == "pool" else budget))]
+            if not r.empty:
+                lab = "Pool (all)" if m == "pool" else style(m)[0]
+                lines.append(f"| {lab} | " + " | ".join(f"{r[c].iloc[0]:.0f}" for c in CLASSES) + " |")
+    (TAB_DIR / "lt.md").write_text("\n".join(lines) + "\n", encoding="utf-8")
+
+    a = agg(d, ["method", "budget"])
+    gaps = paired_gap(d[d.method != "full"])
+    fig, (ax1, ax2) = plt.subplots(1, 2, figsize=(8.6, 3.4), gridspec_kw={"width_ratios": [1, 1.25]})
+    ax1.axhline(0, color=INK2, lw=1)
+    for m in LT_METHODS[1:]:
+        label, color, marker = style(m)
+        g = gaps[gaps.method == m].sort_values("budget")
+        lw = 2.4 if m.startswith("hdb") else 1.6
+        ax1.errorbar(g.budget, g.gap, yerr=g.gap_std.fillna(0), color=color, marker=marker, ms=6, lw=lw,
+                     capsize=2, label=label, mec="white", mew=0.8)
+    ax1.set_xticks([0.1, 0.2, 0.3], ["10%", "20%", "30%"])
+    ax1.set_xlim(0.08, 0.32)
+    ax1.set_xlabel("Budget (fraction of the long-tailed pool kept)")
+    ax1.set_ylabel("Accuracy − random, same seed (points)")
+    ax1.set_title("(a) Difference from random selection", loc="left", fontsize=9, color=INK)
+    ax1.set_ylim(-2, 9.5)
+    ax1.legend(loc="upper center", fontsize=7, ncol=2)
+
+    x = np.arange(10)
+    show = ["random", "hdbscan_sqrt_strat", "hdb_trim"]
+    w = 0.27
+    for i, m in enumerate(show):
+        r = pc[(pc.method == m) & (pc.budget == budget)]
+        label, color, _ = style(m)
+        ax2.bar(x + (i - 1) * w, r.per_class_acc.iloc[0], width=w, color=color, label=label)
+    if not full.empty:
+        ax2.scatter(x, full.per_class_acc.iloc[0], marker="_", s=120, color=INK, label="full pool", zorder=3)
+    pool = counts[counts.method == "pool"].iloc[0] if counts is not None else None
+    short = [{"airplane": "plane", "automobile": "car"}.get(c, c) for c in CLASSES]
+    ticks = [f"{s}\n{int(pool[c])}" if pool is not None else s for c, s in zip(CLASSES, short)]
+    ax2.set_xticks(x, ticks, fontsize=7)
+    ax2.set_ylabel("Test accuracy (%)")
+    ax2.set_title(f"(b) Per-class accuracy at {budget:.0%} (class, images in pool)", loc="left", fontsize=9,
+                  color=INK)
+    ax2.set_ylim(0, 122)
+    ax2.set_yticks([0, 20, 40, 60, 80, 100])
+    ax2.legend(loc="upper center", fontsize=7, ncol=4, handletextpad=0.4, columnspacing=1.0)
+    ax2.grid(axis="x", visible=False)
+    fig.tight_layout()
+    fig.savefig(FIG_DIR / "fig_lt.png")
+    plt.close(fig)
+
+
+def repr_table(df_main: pd.DataFrame, others: dict[str, str], budget: float = 0.2) -> None:
+    """k-means vs HDBSCAN at one budget, for each representation (embedding + reduction)."""
+    lines = [f"### Representation (RQ3): ResNet-18 test accuracy (%) at {budget:.0%} budget", "",
+             "| Representation | k-means (k=100) | HDBSCAN | HDBSCAN − k-means | HDBSCAN worst class | Clusters | Noise | "
+             "HDBSCAN fit (s) |", "|---|---|---|---|---|---|---|---|"]
+    sets = [("DINOv2 + PCA-50 (main)", df_main, "hdbscan_sqrt_strat")]
+    sets += [(label, load_runs(n), "hdb_sqrt") for n, label in others.items()]
+    for label, df, hm in sets:
+        d = df[(df.trainer == "resnet") & (df.budget == budget)] if not df.empty else df
+        if d.empty:
+            continue
+        a = agg(d, ["method"]).set_index("method")
+        if "kmeans100" not in a.index or hm not in a.index:
+            continue
+        k, h = a.loc["kmeans100"], a.loc[hm]
+        hd = d[d.method == hm]
+        nc = hd.n_clusters.iloc[0] if "n_clusters" in hd else np.nan
+        nf = hd.noise_frac.iloc[0] if "noise_frac" in hd else np.nan
+        fit = hd.cluster_seconds.max() if "cluster_seconds" in hd else np.nan
+        lines.append(f"| {label} | {pm(k.acc, k['std'], k.n)} | {pm(h.acc, h['std'], h.n)} | {h.acc - k.acc:+.2f} | "
+                     f"{h.worst:.1f} | {nc:.0f} | {nf:.1%} | {fit:.0f} |")
+    (TAB_DIR / "repr.md").write_text("\n".join(lines) + "\n", encoding="utf-8")
 
 
 def cluster_table() -> None:
@@ -274,6 +435,8 @@ def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--main", default="main")
     ap.add_argument("--ablation", default="ablation")
+    ap.add_argument("--improve", default="improve")
+    ap.add_argument("--lt", default="lt")
     args = ap.parse_args()
     FIG_DIR.mkdir(parents=True, exist_ok=True)
     TAB_DIR.mkdir(parents=True, exist_ok=True)
@@ -286,6 +449,14 @@ def main():
     df_abl = load_runs(args.ablation)
     if not df_abl.empty:
         ablation(df_abl, df_main)
+    df_imp = load_runs(args.improve)
+    if not df_imp.empty and not df_main.empty:
+        improve_table(df_imp, df_main)
+    df_lt = load_runs(args.lt)
+    if not df_lt.empty:
+        lt_tables_and_figure(df_lt, args.lt)
+    if not df_main.empty:
+        repr_table(df_main, {"repr_clip": "CLIP + PCA-50", "repr_umap": "DINOv2 + UMAP-10"})
     cluster_table()
     print("figures:", sorted(p.name for p in FIG_DIR.glob("*.png")))
     print("tables: ", sorted(p.name for p in TAB_DIR.glob("*.md")))

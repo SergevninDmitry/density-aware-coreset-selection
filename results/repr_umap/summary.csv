@@ -1,0 +1,5 @@
+trainer,method,budget,acc_mean,acc_std,worst_class,entropy,coverage,select_s,train_s,n_seeds
+linear_probe,kmeans100,0.2,96.757,0.068,92.6,1.0,0.057,0.963,0.56,3
+linear_probe,hdb_sqrt,0.2,96.743,0.057,91.667,0.955,0.063,1.433,0.49,3
+resnet,kmeans100,0.2,86.73,0.131,76.333,1.0,0.057,0.963,276.487,3
+resnet,hdb_sqrt,0.2,85.523,0.3,63.167,0.955,0.063,1.433,276.247,3

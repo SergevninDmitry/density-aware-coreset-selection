@@ -1,0 +1,29 @@
+# Quick end-to-end check of the whole pipeline (minutes on a T4).
+name: smoke
+dataset: cifar10
+embedding: dinov2_s
+reduction: {method: pca, dim: 50}
+budgets: [0.1]
+seeds: [0]
+trainers: [linear_probe, resnet]
+
+resnet:
+  schedule: equal_steps
+  steps: 300            # tiny: only checks that training runs
+  batch_size: 256
+  lr: 0.1
+  weight_decay: 5.0e-4
+  label_smoothing: 0.0
+
+linear_probe:
+  steps: 500
+  lr: 0.01
+
+methods:
+  - {name: full,     fn: full}
+  - {name: random,   fn: random}
+  - {name: kmeans100, fn: kmeans, params: {k: 100}}
+  - {name: kcenter,  fn: kcenter}
+  - {name: d2lite,   fn: d2_lite, params: {k_nn: 10, gamma: 1.0, n_protos: 100}}
+  - {name: hdbscan_sqrt_strat, fn: hdbscan,
+     params: {min_cluster_size: 50, allocation: sqrt, within: stratified, noise: prop}}
