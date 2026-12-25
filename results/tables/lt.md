@@ -20,6 +20,28 @@ Full pool (100%): 72.51 ± 0.29, worst class 38.4 (n = 3 seeds)
 | HDBSCAN v2 (assign + trim) | 20% | 51.19 ± 0.93 | +1.87 / +4.34 / +6.34 | +4.18 | 1.8 |
 | HDBSCAN v2 (assign + trim) | 30% | 59.01 ± 1.05 | +6.02 / +6.19 / +4.10 | +5.44 | 2.9 |
 
+### CIFAR-10-LT, linear probe on frozen DINOv2 features, test accuracy (%)
+
+Full pool (100%): 93.62 ± 0.04, worst class 81.2 (n = 3 seeds)
+
+| Method | Budget | Accuracy | − random, per seed | mean | Worst class |
+|---|---|---|---|---|---|
+| Random | 10% | 86.04 ± 0.75 | – | – | 49.9 |
+| Random | 20% | 90.60 ± 1.33 | – | – | 68.3 |
+| Random | 30% | 91.02 ± 1.41 | – | – | 68.8 |
+| k-means (k=100) | 10% | 87.80 ± 1.22 | +3.53 / +0.07 / +1.69 | +1.76 | 48.6 |
+| k-means (k=100) | 20% | 89.54 ± 0.53 | -0.93 / -0.17 / -2.06 | -1.05 | 57.8 |
+| k-means (k=100) | 30% | 91.47 ± 0.77 | +2.73 / +0.21 / -1.59 | +0.45 | 69.5 |
+| k-means + GLOSH trim | 10% | 85.94 ± 2.21 | -0.47 / -2.71 / +2.87 | -0.10 | 42.5 |
+| k-means + GLOSH trim | 20% | 88.22 ± 1.58 | -3.12 / +0.83 / -4.84 | -2.38 | 54.7 |
+| k-means + GLOSH trim | 30% | 90.35 ± 0.18 | +0.74 / -0.90 / -1.86 | -0.67 | 62.5 |
+| HDBSCAN (ours) | 10% | 88.18 ± 0.53 | +2.23 / +0.96 / +3.24 | +2.14 | 49.8 |
+| HDBSCAN (ours) | 20% | 90.62 ± 1.42 | -1.94 / +2.35 / -0.33 | +0.03 | 61.3 |
+| HDBSCAN (ours) | 30% | 90.06 ± 0.50 | -0.03 / -1.00 / -1.85 | -0.96 | 54.6 |
+| HDBSCAN v2 (assign + trim) | 10% | 84.41 ± 1.97 | +0.73 / -2.54 / -3.09 | -1.63 | 21.5 |
+| HDBSCAN v2 (assign + trim) | 20% | 87.58 ± 3.31 | -0.87 / -0.26 / -7.91 | -3.01 | 38.5 |
+| HDBSCAN v2 (assign + trim) | 30% | 90.24 ± 0.66 | +0.27 / -0.08 / -2.55 | -0.79 | 57.6 |
+
 ### CIFAR-10-LT at 30%: per-class test accuracy (%), mean over seeds
 
 | Method | airplane | automobile | bird | cat | deer | dog | frog | horse | ship | truck |

@@ -40,7 +40,9 @@ The main experimental finding is conditional. On balanced CIFAR-10, the density-
 
 Figure 1 summarises the label-free selection pipeline that is used throughout the report and in the experiment. Images are embedded by a frozen encoder, a selector chooses a subset without labels, only that subset is annotated, and a model is trained on it from scratch.
 
-*Figure 1 (`report/figures/fig1_pipeline.png`, own drawing): the label-free selection pipeline (top) and the density-aware selector studied in Chapter 5 (bottom).*
+![Figure 1](figures/fig1_pipeline.png)
+
+*Figure 1 (own drawing): the label-free selection pipeline (top) and the density-aware selector studied in Chapter 5 (bottom).*
 
 ## 2. Technical Framework and Representative Methods
 
@@ -69,24 +71,33 @@ The literature can be organised by the signal a method uses to score or group sa
 | Family | Signal | Labels? | Training? | Representative methods |
 |---|---|---|---|---|
 | Random | none | no | no | uniform sampling |
-| Geometry / coverage | distances in an embedding space | no | no | k-Center greedy (Sener & Savarese, 2018); prototypicality (Sorscher et al., 2022); Moderate coreset (Xia et al., 2023); FreeSel (Xie et al., 2023); SemDeDup (Abbas et al., 2023) |
+| Geometry / coverage | distances in an embedding space | no | no | k-Center greedy (Sener & Savarese, 2018); prototypicality (Sorscher et al., 2022); FreeSel (Xie et al., 2023); SemDeDup (Abbas et al., 2023); ZCore (Griffin et al., 2026) |
+| Class-wise geometry | distances or topology inside each class | yes | feature extractor, or none | Moderate coreset (Xia et al., 2023); TopoPrune (Roy et al., 2026) |
 | Difficulty / training dynamics | loss, forgetting, AUM, EL2N | yes | yes | Forgetting (Toneva et al., 2019); EL2N (Paul et al., 2021); AUM (Pleiss et al., 2020) |
 | Difficulty + coverage | difficulty scores plus a sampling rule that spreads the budget | yes, or pseudo-labels | yes | CCS (Zheng et al., 2023); **D² Pruning** (Maharana et al., 2024); **ELFS** (Zheng et al., 2025) |
 | Gradient / influence | similarity of per-sample gradients to a target | target set | yes (warm-up) | LESS (Xia et al., 2024) |
 | Learned quality scorers (LLM data) | scores from a trained scorer model, plus a diversity filter | no | scorer training | DEITA (Liu et al., 2024) |
 | Cluster-based reweighting | cluster membership, cluster weights updated during training | no | yes | Diversify and Conquer (Yu et al., 2025) |
 
-*Figure 2 (`report/figures/fig2_taxonomy.png`, own drawing): the same families arranged along two axes, "needs labels" and "needs training", with the cost of each family indicated.*
+![Figure 2](figures/fig2_taxonomy.png)
+
+*Figure 2 (own drawing): the same families arranged by the training (columns) and the labels (rows) they need before selection. The position inside a cell has no meaning.*
 
 **Random sampling** is the reference point for every other family. It is unbiased, has zero cost, and, as Chapter 3 shows, it is surprisingly hard to beat when most of the data is removed.
 
-**Geometry-based methods** work in the embedding space of some model. Greedy k-Center picks the point that is farthest from everything selected so far, so it maximises coverage in the worst case. Prototypicality (Sorscher et al., 2022) runs k-means on self-supervised embeddings and treats the distance from a sample to its cluster centre as its difficulty. Moderate coreset keeps samples at a median distance from their class centre. These methods need no labels and no training, which makes them cheap. Their weakness is that distance in the embedding space is only a rough proxy for how useful a sample is to the model being trained. Greedy k-Center, for example, is attracted to isolated points, which are often atypical or corrupted images.
+**Geometry-based methods** work in the embedding space of some model. Greedy k-Center picks the point that is farthest from everything selected so far, so it maximises coverage in the worst case. Prototypicality (Sorscher et al., 2022) runs k-means on self-supervised embeddings and treats the distance from a sample to its cluster centre as its difficulty. These methods need no labels and no training on the pool, which makes them cheap. Close relatives work inside each class and therefore need labels: Moderate coreset, for example, keeps samples at a median distance from their class centre. Their weakness is that distance in the embedding space is only a rough proxy for how useful a sample is to the model being trained. Greedy k-Center, for example, is attracted to isolated points, which are often atypical or corrupted images.
+
+Two papers from 2026 continue this line. ZCore (Griffin et al., 2026) scores unlabelled images in many random low-dimensional subspaces of foundation-model embeddings. An image gains score when it covers a region of a subspace and loses score when its neighbours already do. It rewards samples in sparse regions, as k-Center does, but adds a redundancy penalty, and with 10% of ImageNet it reports 53.99% accuracy without labels or training. TopoPrune (Roy et al., 2026) argues that distances in an embedding space are unstable across encoders and under feature noise. It first builds a manifold embedding, then ranks samples by persistent homology, a multi-scale description of shape. It needs class labels in its standard form, but its motivation is close to ours: a single distance scale is a poor summary of the structure of the data. HDBSCAN and persistent homology both track how clusters appear and merge as the scale changes.
 
 **Difficulty scores from training dynamics** record how a model behaves on each sample during training. The forgetting score counts how often a sample goes from correctly to incorrectly classified. EL2N measures the error norm early in training. AUM (area under the margin) averages, over epochs, the gap between the logit of the true class and the largest other logit. These scores are informative, but selecting only the hardest samples fails badly at high pruning rates: at 90% pruning on CIFAR-10, an EL2N-only coreset reaches about 30% accuracy against 79% for random (Maharana et al., 2024, Table 1). The reason is that the hardest samples include label noise and ambiguous images, and a small coreset made only of them does not cover the dense, typical regions of the data.
 
-**Difficulty plus coverage** is the family that fixes this. Coverage-centric coreset selection (CCS) first removes a fraction $\beta$ of the hardest samples and then samples evenly across bins of the difficulty score. D² Pruning (Section 3.2) spreads the budget over a nearest-neighbour graph instead of over score bins. ELFS (Section 3.1) keeps the CCS-style logic but removes the need for labels by computing the scores with pseudo-labels.
+**Difficulty plus coverage** is the family that fixes this. Coverage-centric coreset selection (CCS) first removes a fraction $\beta$ of the hardest samples and then samples evenly across bins of the difficulty score. D² Pruning (Section 3.1) spreads the budget over a nearest-neighbour graph instead of over score bins. ELFS (Section 3.2) keeps the CCS-style logic but removes the need for labels by computing the scores with pseudo-labels.
 
 **Gradient- and influence-based methods** such as LESS score training samples by how similar their gradients are to the gradients of a small target set. LESS reports that training on 5% of the instruction data chosen this way often beats training on the full set. The price is a warm-up training run and per-sample gradient features, which are far more expensive to compute and store than embeddings.
+
+**Beyond images.** The same trade-offs appear in the database community. Hadar et al. (2025) build coresets of *tabular* data for gradient-boosted trees from "datamaps", which record training dynamics, and compute them within minutes. The survey of Moser et al. (2025) organises the whole field into training-free, training-oriented and label-free approaches, a division that agrees with the two axes of Figure 2. It names robustness, outlier filtering and the adaptation to foundation models as open challenges.
+
+**Class imbalance** has only recently become a topic of its own. Tsai et al. (2025) show, on network-intrusion and medical data, that class-agnostic selection over-represents easy majority classes and neglects rare, informative ones. Their remedy is to select in proportion to the class sizes. Zhang et al. (2025) go further and give each class a budget that depends on its difficulty. Both need class labels to define the groups. In the label-free setting the groups themselves must be discovered, and this is the gap that our experiment examines.
 
 ### 2.3 The same ideas in large-model data selection
 
@@ -114,7 +125,9 @@ Two papers are analysed in detail: D² Pruning (ICLR 2024) and ELFS (ICLR 2025).
 
 The two hyperparameters $k$ and $\gamma_r$ control the balance. A small $k$ and a large $\gamma_r$ (weak penalties) keep the coreset close to "hardest first". A large $k$ and a small $\gamma_r$ spread the budget widely over the graph.
 
-*Figure 3 (`report/figures/fig3_d2.png`, redrawn after Maharana et al., 2024, Fig. 1): graph initialisation, forward message passing, and selection with reverse message passing.*
+![Figure 3](figures/fig3_d2.png)
+
+*Figure 3 (own computation on a toy 2-D pool, after the idea of Maharana et al., 2024, Fig. 1): graph initialisation, forward message passing, and selection with reverse message passing.*
 
 **Computational cost.** The expensive part is the k-NN graph. The authors compute it with PyTorch on one A100 GPU in under 2 minutes for CIFAR-10/100 and about 12 minutes for ImageNet-1K. For the 12.8 million image–text pairs of DataComp-small they use a CPU FAISS index, which takes about 55 minutes with 8 workers. The selection loop is linear in $N$ in their optimised implementation and takes under 5 minutes on DataComp. For the supervised variant, however, these numbers hide the main cost: the difficulty scores come from a model trained on the full labelled dataset, and the best $(k, \gamma_r)$ is chosen by a sweep over $k \in \{1, 5, 10, 15\}$ and $\gamma_r \in \{0, 0.1, \dots, 1.0\}$. Each point of that sweep means training a model on a candidate coreset.
 
@@ -137,7 +150,9 @@ The two hyperparameters $k$ and $\gamma_r$ control the balance. A small $k$ and 
 3. *Double-end pruning.* Pseudo-labels are noisy, and the authors show this shifts the score distribution: with pseudo-label scores, CCS selects too many easy samples compared with CCS on true labels. ELFS therefore first removes the $\beta$ hardest samples and then removes the easiest ones until the budget is met.
 4. *Label-free choice of $\beta$.* The pseudo-labelled pool is split 90/10. Candidate coresets for each $\beta$ are trained on pseudo-labels and evaluated on the pseudo-labelled validation split. The best $\beta$ is then used on the full pool.
 
-*Figure 4 (`report/figures/fig4_elfs.png`, redrawn after Zheng et al., 2025, Fig. 2): encoder → k-NN → deep clustering → proxy training → AUM scores → double-end pruning → annotation.*
+![Figure 4](figures/fig4_elfs.png)
+
+*Figure 4 (redrawn after Zheng et al., 2025, Fig. 2): encoder → k-NN → deep clustering → proxy training → AUM scores → double-end pruning → annotation.*
 
 **Computational cost.** ELFS is much more expensive than any geometry-based method, and the cost lies outside the selection step itself. It requires (a) deep clustering, 200 epochs of training 50 heads on the embeddings; (b) at least one full training run of a ResNet on the whole pseudo-labelled pool to record AUM; and (c) a grid search over $\beta$, where each candidate needs another training run. The authors report that the $\beta$ search for a single pruning rate on ImageNet-1K takes about 17 hours on four A6000 GPUs. Their argument is that this cost is small compared with the cost of human annotation. That is true when annotation is the bottleneck. It is not true when selection must be repeated often, for example on a stream of new data, or when the pool is much larger than ImageNet.
 
@@ -183,7 +198,7 @@ A second difference is the pruning range. Both papers report 30–90% pruning, a
 
 ### 4.3 What each method assumes about the embedding space
 
-The failure modes in Table 2 have a common cause: each method makes one structural assumption about the embedding space, and fails where that assumption is wrong. k-means assumes compact clusters of similar size. Label-free D² assumes that a single kernel bandwidth describes density everywhere. ELFS assumes that the data splits into $C$ class-like clusters, and the quality of its pseudo-labels decides its accuracy (92.5% pseudo-label accuracy on CIFAR-10 with DINO, 60.7% with SwAV). The density-based alternative drops the assumptions of a known $k$ and a single scale, but it adds its own: clusters must be separated by regions of lower density. When they are not, it labels many points as noise or merges neighbouring classes. Which assumption fits best is an empirical question about a particular dataset and encoder, not a property of the algorithm. Chapter 5 answers it for CIFAR-10 with DINOv2 features.
+The failure modes in Table 2 have a common cause: each method makes one structural assumption about the embedding space, and fails where that assumption is wrong. k-means assumes compact clusters of similar size. Label-free D² assumes that a single kernel bandwidth describes density everywhere. ELFS assumes that the data splits into $C$ class-like clusters, and the quality of its pseudo-labels decides its accuracy (92.5% pseudo-label accuracy on CIFAR-10 with DINO, 60.7% with SwAV). The density-based alternative drops the assumptions of a known $k$ and a single scale, but it adds its own: clusters must be separated by regions of lower density. When they are not, it labels many points as noise or merges neighbouring classes. Which assumption fits best is an empirical question about a particular dataset and encoder, not a property of the algorithm. Chapter 5 answers it for CIFAR-10 and a long-tailed variant of it, with DINOv2 features.
 
 ## 5. Limitations, Independent Reflection and Own Experiment
 
@@ -191,7 +206,7 @@ The failure modes in Table 2 have a common cause: each method makes one structur
 
 The previous chapters point to five limitations shared by the methods in this field.
 
-**A single structural assumption.** As Section 4.3 argued, each method reads the embedding space through one fixed lens. k-means assumes compact clusters of similar size and a known $k$. Label-free D² assumes that a single kernel bandwidth describes density everywhere. ELFS assumes that the data splits into $C$ class-like clusters. None of these assumptions is checked before selection, and none of the papers reports what happens when it is violated, except indirectly: ELFS shows that its accuracy collapses when the pseudo-labels are poor.
+**A single structural assumption.** As Section 4.3 argued, each method reads the embedding space through one fixed lens. k-means assumes compact clusters of similar size and a known $k$. Label-free D² assumes that a single kernel bandwidth describes density everywhere. ELFS assumes that the data splits into $C$ class-like clusters. None of these assumptions is checked before selection, and neither of the two analysed papers reports what happens when it is violated, except indirectly: ELFS shows that its accuracy collapses when the pseudo-labels are poor.
 
 **Dependence on the encoder.** The encoder often matters more than the selection algorithm. In ELFS, replacing SwAV with DINO embeddings changes the result by 4.8 points at 90% pruning on CIFAR-10, more than the gain of the method over random. Every label-free method inherits the blind spots of its encoder. If two classes are not separated in embedding space, no geometry-based selector can balance them.
 
@@ -236,9 +251,9 @@ Four findings stand out.
 
 **Second, on imbalanced data the density-aware method clearly helps.** On CIFAR-10-LT, our method beats random by 4–5 points at every budget, while k-means gains only 1–3 points. The mechanism is visible in the selected subsets. k-means with proportional allocation reproduces the imbalance of the pool. HDBSCAN finds rare classes that form their own dense regions, such as horse and ship, as separate clusters, and the square-root allocation gives them two to three times more images than random selection does. Their accuracy rises by 20–25 points. This is the advantage over fixed-scale methods that motivated the idea.
 
-**Third, "noise" is not noise.** In 50 dimensions, HDBSCAN labels about half of CIFAR-10 as noise and keeps only the dense core of each class as a cluster. Dropping the noise points, or sampling only the cluster cores, costs 5–7 points, much more than any difference between methods. The images that a density model calls outliers are mostly hard but correct examples, and the network needs them. Removing the 10% of images with the highest outlier scores, which mimics the hard-example pruning of ELFS, did not help on balanced data either. A geometric outlier score is not a substitute for a training-dynamics difficulty score.
+**Third, "noise" is not noise.** In 50 dimensions, HDBSCAN labels about half of CIFAR-10 as noise and keeps only the dense cores of the classes as clusters (cars and trucks share one). Dropping the noise points, or sampling only the cluster cores, costs 5–7 points, much more than any difference between methods. The images that a density model calls outliers are mostly hard but correct examples, and the network needs them. Removing the 10% of images with the highest outlier scores, which mimics the hard-example pruning of ELFS, did not help on balanced data either. A geometric outlier score is not a substitute for a training-dynamics difficulty score.
 
-**Fourth, the method has its own failure modes.** The rarest class of CIFAR-10-LT, trucks, with 50 images, sits next to the large car class in embedding space and is not found as a separate cluster. Our method selects fewer trucks than random selection does. With CLIP features or UMAP reduction, HDBSCAN merges several classes into one large cluster, the square-root allocation under-samples it, and the method loses about one point to k-means. On the positive side, these failures can be seen without labels: the share of the pool in the largest cluster and the noise fraction are known before any training. Finally, the method costs 54 s on 50,000 points, which is ten times more than k-means but only a fifth of one training run, far below the cost of ELFS.
+**Fourth, the method has its own failure modes.** The rarest class of CIFAR-10-LT, trucks, with 50 images, is not found as a separate cluster. A check of the cluster membership shows why: its nearest class in embedding space is the much larger car class, 92% of the truck images are labelled as noise, and 96% of them join the car cluster when noise points are assigned to their nearest cluster. Our method selects fewer trucks than random selection does. With CLIP features or UMAP reduction, HDBSCAN merges several classes into one large cluster, the square-root allocation under-samples it, and the method loses about one point to k-means. On the positive side, these failures can be seen without labels: the share of the pool in the largest cluster and the noise fraction are known before any training. Finally, the method costs 54 s on 50,000 points, which is ten times more than k-means but only a fifth of one training run, far below the cost of ELFS.
 
 ### 5.4 Reflection and open questions
 
@@ -267,6 +282,8 @@ Three directions for future work follow. The first is to test the method on real
 - Caron, M., Misra, I., Mairal, J., Goyal, P., Bojanowski, P., Joulin, A. (2020). Unsupervised learning of visual features by contrasting cluster assignments (SwAV). NeurIPS 2020.
 - Caron, M., Touvron, H., Misra, I., Jégou, H., Mairal, J., Bojanowski, P., Joulin, A. (2021). Emerging properties in self-supervised vision transformers (DINO). ICCV 2021.
 - Gadre, S. Y., Ilharco, G., Fang, A., et al. (2023). DataComp: In search of the next generation of multimodal datasets. NeurIPS 2023 Datasets and Benchmarks Track.
+- Griffin, B. A., Marks, J., Corso, J. J. (2026). Zero-shot coreset selection via iterative subspace sampling (ZCore). WACV 2026, pp. 2114–2124.
+- Hadar, A., Milo, T., Razmadze, K. (2025). Datamap-driven tabular coreset selection for classifier training. Proceedings of the VLDB Endowment, 18(3), 876–888.
 - He, K., Zhang, X., Ren, S., Sun, J. (2016). Deep residual learning for image recognition. CVPR 2016.
 - Johnson, J., Douze, M., Jégou, H. (2021). Billion-scale similarity search with GPUs (FAISS). IEEE Transactions on Big Data, 7(3), 535–547.
 - Kaplan, J., McCandlish, S., Henighan, T., et al. (2020). Scaling laws for neural language models. arXiv:2001.08361.
@@ -275,34 +292,39 @@ Three directions for future work follow. The first is to test the method on real
 - Maharana, A., Yadav, P., Bansal, M. (2024). D² Pruning: Message passing for balancing diversity and difficulty in data pruning. ICLR 2024.
 - McInnes, L., Healy, J., Astels, S. (2017). hdbscan: Hierarchical density based clustering. Journal of Open Source Software, 2(11), 205.
 - McInnes, L., Healy, J., Melville, J. (2018). UMAP: Uniform manifold approximation and projection for dimension reduction. arXiv:1802.03426.
+- Moser, B. B., Shanbhag, A. S., Frolov, S., Raue, F., Folz, J., Dengel, A. (2025). A coreset selection of coreset selection literature: Introduction and recent advances. arXiv:2505.17799.
 - Oquab, M., Darcet, T., Moutakanni, T., et al. (2024). DINOv2: Learning robust visual features without supervision. Transactions on Machine Learning Research.
 - Paul, M., Ganguli, S., Dziugaite, G. K. (2021). Deep learning on a data diet: Finding important examples early in training (EL2N). NeurIPS 2021.
 - Pleiss, G., Zhang, T., Elenberg, E., Weinberger, K. Q. (2020). Identifying mislabeled data using the area under the margin ranking (AUM). NeurIPS 2020.
 - Radford, A., Kim, J. W., Hallacy, C., et al. (2021). Learning transferable visual models from natural language supervision (CLIP). ICML 2021.
+- Roy, A., Malettira, P. G., Nagaraj, M., Roy, K. (2026). TopoPrune: Robust data pruning via unified latent space topology. NeurIPS 2026 (as stated by the authors on arXiv:2602.02739).
 - Sener, O., Savarese, S. (2018). Active learning for convolutional neural networks: A core-set approach. ICLR 2018.
 - Sorscher, B., Geirhos, R., Shekhar, S., Ganguli, S., Morcos, A. (2022). Beyond neural scaling laws: beating power law scaling via data pruning. NeurIPS 2022.
 - Toneva, M., Sordoni, A., Combes, R. T. d., Trischler, A., Bengio, Y., Gordon, G. J. (2019). An empirical study of example forgetting during deep neural network learning. ICLR 2019.
+- Tsai, E., Zheng, H., Prakash, A. (2025). Class-proportional coreset selection for difficulty-separable data. ICCV 2025 Workshop on Curated Data for Efficient Learning. arXiv:2507.10904.
 - Xia, M., Malladi, S., Gururangan, S., Arora, S., Chen, D. (2024). LESS: Selecting influential data for targeted instruction tuning. ICML 2024.
 - Xia, X., Liu, J., Yu, J., Shen, X., Han, B., Liu, T. (2023). Moderate coreset: A universal method of data selection for real-world data-efficient deep learning. ICLR 2023.
 - Xie, Y., Ding, M., Tomizuka, M., Zhan, W. (2023). Towards free data selection with general-purpose models (FreeSel). NeurIPS 2023.
 - Yu, S., Chen, L., Ahmadian, S., Fadaee, M. (2025). Diversify and conquer: Diversity-centric data selection with iterative refinement. ICML 2025.
+- Zhang, H., Xing, Z., He, R., Yang, W., Ma, C., Tan, W., Yan, B. (2025). Non-uniform class-wise coreset selection for vision model fine-tuning (NUCS). arXiv:2504.13234.
 - Zheng, H., Liu, R., Lai, F., Prakash, A. (2023). Coverage-centric coreset selection for high pruning rates (CCS). ICLR 2023.
 - Zheng, H., Tsai, E., Lu, Y., Sun, J., Bartoldson, B. R., Kailkhura, B., Prakash, A. (2025). ELFS: Label-free coreset selection with proxy training dynamics. ICLR 2025.
 
-*Venues checked against the proceedings / OpenAlex on 2026-12-13: LESS (PMLR v235), FreeSel and DataComp (NeurIPS 2023), Cao et al. (NeurIPS 2019); SemDeDup and TEMI are cited as arXiv preprints because no proceedings version was found.*
+*Venues checked against the proceedings / OpenAlex on 2026-12-13: LESS (PMLR v235), FreeSel and DataComp (NeurIPS 2023), Cao et al. (NeurIPS 2019); SemDeDup and TEMI are cited as arXiv preprints because no proceedings version was found. Added on 2026-12-25: ZCore (WACV open-access proceedings), Hadar et al. (Crossref record), TopoPrune, Moser et al., Tsai et al. and Zhang et al. (arXiv records).*
 
 ## Appendix A. Use of large language models
 
 This appendix is not part of the main text and is excluded from the word count.
 
-An LLM assistant (Claude Code, Anthropic, model `claude-opus-5-5`) was used in the preparation of this report, in the following ways:
+An LLM assistant (Claude Code, Anthropic, models `claude-opus-5-5` and, for the revision of 2026-12-25, `claude-opus-5-6`) was used in the preparation of this report, in the following ways:
 
 - **Literature:** reading the full texts of D² Pruning (arXiv:2310.07931) and ELFS (arXiv:2406.04273) and extracting method details, costs and numbers from their tables; checking publication venues in OpenAlex.
 - **Writing:** drafting chapters 1–4 from my outline (`docs/report_outline.md`) and my literature notes (`docs/literature.md`), and chapters 5–6 from the results of my experiment.
 - **Analysis:** summarising the experiment results for Chapter 5 (Table 3, Figures 5–6 are produced by `src/make_figures.py` from the run logs).
+- **Revision (2026-12-25):** a check of the report against the course requirements, the search for literature from 2025–2026, the control runs for the long-tailed pool, and the resulting corrections.
 - **Figures:** the scripts that draw Figures 1–4 (`src/make_diagrams.py`).
 - **Experiment:** see the separate experiment report (section 8) for the use of the LLM in code and analysis.
 
-**Verification.** Every number quoted from a paper was taken from the paper's own tables and checked against the PDF. Venues were checked against the proceedings or OpenAlex; two sources without a proceedings version (SemDeDup, TEMI) are cited as arXiv preprints. I read every chapter against the papers and rewrote passages in my own words where needed. *(TODO by me before submission: confirm this sentence is true.)*
+**Verification.** The numbers quoted from D² Pruning and ELFS were taken by the assistant from the tables in the papers. Venues were checked against the proceedings or OpenAlex; sources without a proceedings version (SemDeDup, TEMI, Moser et al., Zhang et al.) are cited as arXiv preprints. ZCore, TopoPrune, Hadar et al., Moser et al., Tsai et al. and Zhang et al. are cited from their abstracts and, for ZCore and TopoPrune, from selected passages; they were not read in full. All numbers from our own experiment were recomputed from the run logs.
 
 The LLM is not part of any method studied in this report. A dated log of all LLM use in the project is kept in `docs/llm_usage.md`.

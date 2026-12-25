@@ -258,6 +258,7 @@ def ablation(df_abl: pd.DataFrame, df_main: pd.DataFrame, budget: float = 0.2) -
 # ---------------------------------------------------------------- improve, long tail, representation
 
 EXTRA = {  # methods of the improve / lt grids -> (label, colour, marker)
+    "kmeans100_sqrt": ("k-means, √-allocation", "#b8860b", "s"),
     "hdb_trim": ("HDBSCAN v2 (assign + trim)", "#0a4a9e", "o"),
     "km_glosh": ("k-means + GLOSH trim", "#c0392b", "s"),
 }
@@ -268,9 +269,10 @@ def style(m: str):
     return METHODS.get(m) or EXTRA[m]
 
 
-def gap_table(df: pd.DataFrame, methods: list[str], title: str, note: str = "") -> list[str]:
-    """Accuracy, paired difference from random (per-seed values) and worst-class accuracy, ResNet only."""
-    d = df[df.trainer == "resnet"]
+def gap_table(df: pd.DataFrame, methods: list[str], title: str, note: str = "",
+              trainer: str = "resnet") -> list[str]:
+    """Accuracy, paired difference from random (per-seed values) and worst-class accuracy for one trainer."""
+    d = df[df.trainer == trainer]
     a = agg(d, ["method", "budget"])
     budgets = sorted(b for b in a.budget.unique() if b < 1)
     base = d[d.method == "random"].set_index(["budget", "seed"])["test_acc"]
@@ -314,19 +316,22 @@ def lt_class_counts(df_lt: pd.DataFrame, name: str) -> pd.DataFrame | None:
     yp = y[np.load(RESULTS_DIR / name / "pool_indices.npy")]
     rows = []
     for (m, b), g in df_lt[df_lt.trainer == "resnet"].groupby(["method", "budget"]):
-        cs = [np.bincount(yp[np.load(RESULTS_DIR / name / "selections" / f"{m}_b{b}_s{s}.npy")], minlength=10)
+        cs = [np.bincount(yp[np.load(RESULTS_DIR / g["name"].iloc[0] / "selections" / f"{m}_b{b}_s{s}.npy")], minlength=10)
               for s in g.seed.unique()]
         rows.append({"method": m, "budget": b, **{c: v for c, v in zip(CLASSES, np.mean(cs, 0))}})
     rows.append({"method": "pool", "budget": 1.0, **dict(zip(CLASSES, np.bincount(yp, minlength=10)))})
     return pd.DataFrame(rows)
 
 
-LT_METHODS = ["random", "kmeans100", "km_glosh", "hdbscan_sqrt_strat", "hdb_trim"]
+LT_METHODS = ["random", "kmeans100", "kmeans100_sqrt", "km_glosh", "kcenter", "d2lite", "hdbscan_sqrt_strat", "hdb_trim"]
+LT_FIG = ["kmeans100", "kmeans100_sqrt", "kcenter", "d2lite", "hdbscan_sqrt_strat", "hdb_trim"]
 
 
 def lt_tables_and_figure(df_lt: pd.DataFrame, name: str = "lt", budget: float = 0.3) -> None:
     lines = gap_table(df_lt, LT_METHODS, "CIFAR-10-LT (imbalance 100, 12,406 images), ResNet-18 test accuracy (%) "
                       "on the balanced test set")
+    lines += gap_table(df_lt, LT_METHODS, "CIFAR-10-LT, linear probe on frozen DINOv2 features, test accuracy (%)",
+                       trainer="linear_probe")
     d = df_lt[df_lt.trainer == "resnet"]
     pc = (d.groupby(["method", "budget"]).per_class_acc.apply(lambda s: np.mean(np.stack(s.values), 0))
           .reset_index())
@@ -353,7 +358,7 @@ def lt_tables_and_figure(df_lt: pd.DataFrame, name: str = "lt", budget: float = 
     gaps = paired_gap(d[d.method != "full"])
     fig, (ax1, ax2) = plt.subplots(1, 2, figsize=(8.6, 3.4), gridspec_kw={"width_ratios": [1, 1.25]})
     ax1.axhline(0, color=INK2, lw=1)
-    for m in LT_METHODS[1:]:
+    for m in LT_FIG:
         label, color, marker = style(m)
         g = gaps[gaps.method == m].sort_values("budget")
         lw = 2.4 if m.startswith("hdb") else 1.6
@@ -364,8 +369,9 @@ def lt_tables_and_figure(df_lt: pd.DataFrame, name: str = "lt", budget: float = 
     ax1.set_xlabel("Budget (fraction of the long-tailed pool kept)")
     ax1.set_ylabel("Accuracy − random, same seed (points)")
     ax1.set_title("(a) Difference from random selection", loc="left", fontsize=9, color=INK)
-    ax1.set_ylim(-2, 9.5)
-    ax1.legend(loc="upper center", fontsize=7, ncol=2)
+    lo, hi = ax1.get_ylim()
+    ax1.set_ylim(lo, hi + 0.32 * (hi - lo))  # room for the legend
+    ax1.legend(loc="upper center", fontsize=6.3, ncol=2, columnspacing=0.9, handletextpad=0.4)
 
     x = np.arange(10)
     show = ["random", "hdbscan_sqrt_strat", "hdb_trim"]
@@ -452,7 +458,7 @@ def main():
     df_imp = load_runs(args.improve)
     if not df_imp.empty and not df_main.empty:
         improve_table(df_imp, df_main)
-    df_lt = load_runs(args.lt)
+    df_lt = pd.concat([load_runs(args.lt), load_runs(f"{args.lt}_extra")], ignore_index=True)  # same pool and seeds
     if not df_lt.empty:
         lt_tables_and_figure(df_lt, args.lt)
     if not df_main.empty:

@@ -1,14 +1,15 @@
+# Versions used for all results (Python 3.14.7, CUDA 13.0).
 # Install PyTorch with CUDA separately first, following https://pytorch.org/get-started/locally/
-torch
-torchvision
-transformers          # DINOv2 (facebook/dinov2-small)
-open_clip_torch       # CLIP ViT-B/32 (ablation)
-numpy
-pandas
-scikit-learn
-hdbscan               # provides GLOSH outlier_scores_
-umap-learn
-matplotlib
-seaborn
-tqdm
-pyyaml
+torch==2.14.0
+torchvision==0.29.0
+transformers==5.26.0       # DINOv2 (facebook/dinov2-small)
+open_clip_torch==4.2.2     # CLIP ViT-B/32 (ablation)
+numpy==2.5.3
+pandas==3.0.6
+scikit-learn==1.9.1
+hdbscan==0.8.44            # provides GLOSH outlier_scores_
+umap-learn==0.6.0
+matplotlib==3.11.2
+seaborn==0.13.2
+tqdm==4.70.1
+PyYAML==6.0.4

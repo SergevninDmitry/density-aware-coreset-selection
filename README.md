@@ -27,18 +27,18 @@ docs/                 English design docs (feed directly into the report)
   report_outline.md     chapter structure with word budget (≥ 5,000 words)
   llm_usage.md          LLM usage disclosure log (required by the course)
 src/                  code (embeddings, selection methods, training, evaluation)
-results/              raw results (CSV/JSON), logs
+results/              raw results (JSONL/CSV), selected subset indices, tables
 report/               report sources; report/figures/ for plots and diagrams
 data/                 datasets and cached embeddings (git-ignored)
 ```
 
 ## Status
 
-Planning stage: topic, literature and experiment design done; implementation in progress.
+Complete: all experiment grids have finished. The research report is `report/research_report.md`, the experiment report is `report/experiment_report.md`, and the result tables are in `results/tables/`.
 
 ## How to run
 
-Tested with Python 3.14, PyTorch 2.14 (CUDA 13.0) on an NVIDIA T4.
+Tested with Python 3.14, PyTorch 2.14 (CUDA 13.0) on an NVIDIA L4 (all grids, about 12 hours of training) and a T4 (smoke run). Package versions are pinned in `requirements.txt`.
 
 ```bash
 # 0. install (install PyTorch with CUDA first)
@@ -59,6 +59,17 @@ wait
 python src/summarize.py --name main
 python src/run_grid.py --config configs/ablation.yaml
 python src/summarize.py --name ablation
+
+# 4. method v2, long-tailed pool (with its control runs), representations
+for g in improve lt lt_extra repr_clip repr_umap; do
+    python src/run_grid.py --config configs/$g.yaml && python src/summarize.py --name $g
+done
+
+# 5. diagnostics, tables and figures (the last two need no GPU)
+python src/cluster_diagnostics.py
+python src/class_diagnostics.py --pool full && python src/class_diagnostics.py --pool lt
+python src/make_figures.py
+python src/make_diagrams.py
 ```
 
 Runs that already finished are skipped on restart, so an interrupted grid can be resumed with the same command.
@@ -69,11 +80,13 @@ Runs that already finished are skipped on restart, so an interrupted grid can be
 |---|---|
 | `src/extract_embeddings.py` | DINOv2-S / CLIP ViT-B/32 embeddings; images resized on the GPU |
 | `src/features.py` | L2 normalisation, PCA / UMAP reduction (cached) |
-| `src/selection.py` | selectors: `random`, `kmeans` (cluster-then-sample), `kcenter` (greedy k-Center), `d2_lite` (simplified label-free D² Pruning), **`hdbscan` (ours)** |
+| `src/selection.py` | selectors: `random`, `kmeans` (cluster-then-sample), `kcenter` (greedy k-Center), `d2_lite` (simplified label-free D² Pruning), **`hdbscan` (ours)**, `kmeans_glosh` (hybrid) |
 | `src/train.py` | ResNet-18 from scratch with GPU-resident data and GPU augmentation; linear probe on frozen embeddings |
 | `src/run_grid.py` | method × budget × seed × trainer grid from a YAML config; JSONL logs, saved subset indices |
 | `src/summarize.py` | mean ± std summary tables |
-| `configs/*.yaml` | `smoke` (pipeline check), `main` (comparison), `ablation` (our method's design choices) |
+| `configs/*.yaml` | `smoke` (pipeline check), `main` (comparison), `ablation` (our method's design choices), `improve` (method v2), `lt` and `lt_extra` (long-tailed pool), `repr_*` (CLIP, UMAP) |
+| `src/cluster_diagnostics.py`, `src/class_diagnostics.py` | cluster statistics; where each class ends up in the clusterings |
+| `src/make_figures.py`, `src/make_diagrams.py` | all tables and figures of the reports |
 
 ## LLM usage
 

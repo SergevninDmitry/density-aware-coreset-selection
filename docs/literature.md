@@ -18,7 +18,7 @@ The course requires papers from 2024–2026, mainly from CCF-A venues. The cours
   3. compensates for the distribution shift that noisy pseudo-labels cause with **double-end pruning** (removes both the easiest and the hardest samples).
 - **Results:** at a 90% pruning rate, +5.3% over the best label-free baseline on CIFAR-10 and +7.1% on CIFAR-100. On ImageNet-1K at 30–50% pruning it is comparable to *supervised* coreset methods. It stays robust with pseudo-label error rates from 7% to 41%.
 - **Relevance:** closest to this project. Our method replaces "k-means/deep clustering → pseudo-labels" with "HDBSCAN → density-aware allocation" and **does not need proxy training**, so it should be much cheaper. This cost/accuracy trade-off is a key comparison point.
-- TODO: read the full paper and record the exact clustering method, the proxy training budget, the hyperparameters and the compute cost.
+- Full paper read; clustering method, training budget, hyperparameters and compute cost are recorded in the research report, Section 3.2.
 
 ### 2. D² Pruning: Message Passing for Balancing Diversity & Difficulty in Data Pruning ✅ ICLR 2024
 - Authors: Adyasha Maharana, Prateek Yadav, Mohit Bansal (UNC)
@@ -30,7 +30,7 @@ The course requires papers from 2024–2026, mainly from CCF-A venues. The cours
 - **Argument:** diversity-only selection favours easy samples, and difficulty-only selection drops easy samples the model still needs. The two must be balanced.
 - **Results:** improves over previous state-of-the-art coreset selection for pruning rates up to 70%. Also extended to self-supervised selection and to filtering multimodal data.
 - **Relevance:** the graph view is the natural "big data computing" angle: kNN graph construction at scale with a vector-search library (FAISS). This is a second comparison point (graph-based vs density-cluster-based).
-- TODO: record the graph construction cost, k, the message-passing hyperparameters and the self-supervised variant.
+- Graph cost, hyperparameters and the self-supervised variant are recorded in the research report, Section 3.1.
 
 ---
 
@@ -59,8 +59,8 @@ The course requires papers from 2024–2026, mainly from CCF-A venues. The cours
 
 ## Related / to check
 
-- **ZCore**: label-free selection using foundation-model embeddings, scoring coverage and redundancy. [arXiv 2411.15349](https://arxiv.org/abs/2411.15349) ⚠️ venue unknown.
-- **TopoPrune**: data pruning from static pretrained embeddings using a topological score. [arXiv 2602.02739](https://arxiv.org/abs/2602.02739) ⚠️ 2026 preprint. **Very close to our idea (geometry/topology of the embedding space), so read it to position our contribution.**
+- **ZCore**: label-free selection using foundation-model embeddings, scoring coverage and redundancy. [arXiv 2411.15349](https://arxiv.org/abs/2411.15349) ✅ WACV 2026, pp. 2114–2124 (checked 2026-12-25).
+- **TopoPrune**: data pruning from static pretrained embeddings using a topological score. [arXiv 2602.02739](https://arxiv.org/abs/2602.02739) NeurIPS 2026 according to the authors' arXiv comment (checked 2026-12-25). **Very close to our idea (geometry/topology of the embedding space), so read it to position our contribution.**
 - **Survey**: *A Coreset Selection of Coreset Selection Literature: Introduction and Recent Advances* (2025), [arXiv 2505.17799](https://arxiv.org/abs/2505.17799). Use for the taxonomy chapter.
 - **SemDeDup** 📘 arXiv 2303.09540 (2023; no proceedings version found in OpenAlex on 2026-12-13, cite as arXiv): semantic deduplication via k-means on embeddings and cosine similarity; removing 50% of LAION costs minimal performance. [ICML 2023](https://icml.cc/virtual/2023/26932)
 

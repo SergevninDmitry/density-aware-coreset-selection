@@ -6,6 +6,8 @@ data/*
 !data/.gitkeep
 *.npy
 *.npz
+!results/**/selections/*.npy
+!results/*/pool_indices.npy
 *.pt
 *.pth
 *.ckpt

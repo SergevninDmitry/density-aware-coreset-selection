@@ -28,8 +28,10 @@ BOX_BG = "#f4f4f4"
 plt.rcParams.update({"font.size": 8.5, "savefig.dpi": 200, "savefig.bbox": "tight"})
 
 
-def box(ax, x, y, w, h, text, fc=BOX_BG, ec=LINE, color=INK, weight="normal", size=8.5):
-    ax.add_patch(FancyBboxPatch((x - w / 2, y - h / 2), w, h, boxstyle="round,pad=0.01,rounding_size=0.015",
+def box(ax, x, y, w, h, text, fc=BOX_BG, ec=LINE, color=INK, weight="normal", size=7.7):
+    p = 0.01  # the padding is drawn outside the rectangle, so shrink it to keep the box w x h
+    ax.add_patch(FancyBboxPatch((x - w / 2 + p, y - h / 2 + p), w - 2 * p, h - 2 * p,
+                                boxstyle=f"round,pad={p},rounding_size=0.015",
                                 fc=fc, ec=ec, lw=1))
     ax.text(x, y, text, ha="center", va="center", color=color, fontsize=size, weight=weight, linespacing=1.3)
 
@@ -55,22 +57,22 @@ def fig_pipeline():
     # top row: experiment pipeline
     y, h = 0.80, 0.17
     steps = [
-        (0.07, 0.11, "Unlabelled pool\nCIFAR-10 train\n50,000 images"),
+        (0.07, 0.12, "Unlabelled pool\nCIFAR-10 train\n50,000 images"),
         (0.215, 0.13, "Frozen encoder\nDINOv2 ViT-S/14\n(CLIP B/32: RQ3)"),
         (0.37, 0.13, "Features\nL2-norm → PCA-50\n(UMAP-10: RQ3)"),
         (0.535, 0.15, "Label-free selector\nkeeps 10 / 20 / 30%"),
         (0.70, 0.13, "Annotate subset\n(labels revealed\nonly here)"),
-        (0.855, 0.14, "Train ResNet-18\nfrom scratch\n8,000 steps"),
+        (0.855, 0.14, "Train ResNet-18\nfrom scratch\n8,000 steps\n(long tail: 4,000)"),
     ]
     for i, (x, w, t) in enumerate(steps):
         sel = i == 3
         box(ax, x, y, w, h, t, fc=BLUE_BG if sel else BOX_BG, ec=BLUE if sel else LINE,
-            weight="bold" if sel else "normal", size=7.8)
+            weight="bold" if sel else "normal", size=7.4)
         if i:
             px, pw, _ = steps[i - 1]
             arrow(ax, px + pw / 2 + 0.004, y, x - w / 2 - 0.004, y)
-    box(ax, 0.965, y, 0.06, 0.10, "test\nacc.", fc="white")
-    arrow(ax, 0.855 + 0.07 + 0.004, y, 0.935 - 0.004, y)
+    box(ax, 0.970, y, 0.05, 0.10, "test\nacc.", fc="white")
+    arrow(ax, 0.855 + 0.07 + 0.002, y, 0.945 - 0.002, y)
     ax.text(0.535, y + h / 2 + 0.03, "Random · k-means · k-Center · D²-lite · HDBSCAN (ours)", ha="center",
             color=INK2, fontsize=7.5)
     ax.text(0.70, y - h / 2 - 0.035, "+ linear probe on frozen features (sanity check)", ha="center",
@@ -106,42 +108,55 @@ def fig_pipeline():
 
 
 def fig_taxonomy():
-    fig, ax = plt.subplots(figsize=(7.6, 4.2))
-    ax.set_xlim(-0.5, 2.5)
-    ax.set_ylim(-0.6, 1.6)
-    for s in ("top", "right"):
-        ax.spines[s].set_visible(False)
-    ax.spines["left"].set_color(INK2)
-    ax.spines["bottom"].set_color(INK2)
-    ax.set_xticks([0, 1, 2], ["none", "proxy / warm-up / scorer\n(no ground-truth labels)",
-                              "model trained on the\nfully labelled pool"], color=INK2)
-    ax.set_yticks([0, 1], ["no labels", "labels of the\nwhole pool"], color=INK2)
+    """3 x 3 grid: training needed (columns) by labels needed (rows); position inside a cell has no meaning."""
+    cols = ["no training", "scorer, warm-up or proxy model\n(no labels of the pool)", "model trained on the\nlabelled pool"]
+    rows = ["no labels", "small labelled\ntarget set", "labels of the\nwhole pool"]
+    heights = [2.9, 1.15, 2.05]
+    cells = {  # (column, row): [(title, examples, ours)]
+        (0, 0): [("Random", "uniform sampling", False),
+                 ("Geometry / coverage", "k-Center, k-means, prototypicality,\nFreeSel, SemDeDup, ZCore", False),
+                 ("Graph propagation", "D² Pruning, label-free form", False),
+                 ("Density-aware (ours)", "HDBSCAN allocation", True)],
+        (1, 0): [("Pseudo-label dynamics", "ELFS", False),
+                 ("Learned quality scorers", "DEITA", False),
+                 ("Cluster reweighting", "Diversify and Conquer", False)],
+        (1, 1): [("Gradient / influence", "LESS", False)],
+        (0, 2): [("Class-wise topology", "TopoPrune", False)],
+        (2, 2): [("Difficulty scores", "Forgetting, EL2N, AUM", False),
+                 ("Difficulty + coverage", "CCS, D² Pruning (supervised)", False),
+                 ("Class-centre distance", "Moderate coreset", False)],
+    }
+    fig, ax = plt.subplots(figsize=(8.6, 5.2))
+    total = sum(heights)
+    ax.set_xlim(0, 3)
+    ax.set_ylim(0, total)
+    y0 = 0.0
+    centres = []
+    for j, h in enumerate(heights):
+        centres.append(y0 + h / 2)
+        for i in range(3):
+            ax.add_patch(plt.Rectangle((i, y0), 1, h, fc="white", ec="#dddddd", lw=0.8))
+            items = cells.get((i, j), [])
+            for k, (title, ex, ours) in enumerate(items):
+                bh = 0.60
+                gap = (h - bh * len(items)) / (len(items) + 1)
+                yc = y0 + h - gap * (k + 1) - bh * (k + 0.5)
+                ax.add_patch(FancyBboxPatch((i + 0.06, yc - bh / 2 + 0.02), 0.88, bh - 0.04,
+                                            boxstyle="round,pad=0,rounding_size=0.04",
+                                            fc=BLUE_BG if ours else BOX_BG, ec=BLUE if ours else LINE, lw=1))
+                two = "\n" in ex
+                ax.text(i + 0.5, yc + (0.17 if two else 0.12), title, ha="center", va="center", fontsize=8.2,
+                        weight="bold", color=BLUE if ours else INK)
+                ax.text(i + 0.5, yc - (0.09 if two else 0.12), ex, ha="center", va="center", fontsize=6.8, color=INK2,
+                        linespacing=1.1)
+        y0 += h
+    ax.set_xticks([0.5, 1.5, 2.5], cols, color=INK2)
+    ax.set_yticks(centres, rows, color=INK2)
     ax.set_xlabel("Training needed before selection  →  higher selection cost", color=INK)
-    ax.set_ylabel("Labels needed for selection", color=INK)
+    ax.set_ylabel("Labels needed for selection  →", color=INK)
     ax.tick_params(length=0)
-    ax.grid(color="#eeeeee", lw=0.8)
-    ax.set_axisbelow(True)
-    items = [  # (x, y, title, examples, ours)
-        (0, 0.12, "Random", "baseline", False),
-        (0, -0.32, "Geometry / coverage", "k-Center, prototypicality,\nModerate, FreeSel, SemDeDup", False),
-        (0.0, 0.56, "Density-aware (ours)", "HDBSCAN allocation", True),
-        (1, 0.30, "Pseudo-label dynamics", "ELFS (ICLR 2025)", False),
-        (1, -0.22, "Learned scorers + diversity", "DEITA (ICLR 2024),\nDiversify & Conquer (ICML 2025)", False),
-        (1, 0.80, "Graph propagation, label-free", "D² with uniform scores", False),
-        (2, 1.10, "Difficulty scores", "Forgetting, EL2N, AUM", False),
-        (2, 0.62, "Difficulty + coverage", "CCS (ICLR 2023),\nD² Pruning (ICLR 2024)", False),
-        (1.6, 1.42, "Gradient / influence", "LESS (ICML 2024): target set + warm-up", False),
-    ]
-    for x, y, title, ex, ours in items:
-        ax.text(x, y, f"{title}\n", ha="center", va="center", fontsize=8.5, weight="bold",
-                color=BLUE if ours else INK, zorder=3,
-                bbox=dict(boxstyle="round,pad=0.45", fc=BLUE_BG if ours else "white",
-                          ec=BLUE if ours else LINE, lw=1))
-        ax.text(x, y - 0.07, ex, ha="center", va="center", fontsize=7.2, color=INK2, zorder=4)
-    # label-free D2 sits at x=0 in cost terms; note it
-    ax.annotate("", xy=(0.38, 0.80), xytext=(0.62, 0.80),
-                arrowprops=dict(arrowstyle="-|>", color=LINE, lw=1))
-    ax.text(0.5, 0.88, "no training\nin practice", ha="center", fontsize=6.8, color=INK2)
+    for sp in ax.spines.values():
+        sp.set_visible(False)
     fig.tight_layout()
     fig.savefig(FIG_DIR / "fig2_taxonomy.png")
     plt.close(fig)
@@ -237,9 +252,9 @@ def fig_elfs():
     hx.fill_between(s[keep], dens[keep], color=BLUE, alpha=0.8, lw=0)
     hx.axvline(lo, color=INK2, lw=0.8, ls="--")
     hx.axvline(hi, color=INK2, lw=0.8, ls="--")
-    hx.text(lo / 2, 1.06, "β hardest\npruned", ha="center", fontsize=6.8, color=INK2)
+    hx.text(lo / 2 - 0.03, 1.06, "β hardest\npruned", ha="center", fontsize=6.8, color=INK2)
     hx.text((hi + 1) / 2, 1.06, "easiest pruned\nuntil budget met", ha="center", fontsize=6.8, color=INK2)
-    hx.text((lo + hi) / 2, 0.08, "kept", ha="center", color="white", fontsize=7.5, weight="bold")
+    hx.text(lo + 0.08, 0.10, "kept", ha="center", color="white", fontsize=7.5, weight="bold")
     hx.set_xlim(0, 1)
     hx.set_ylim(0, 1.3)
     hx.set_yticks([])
