@@ -87,7 +87,3 @@ Runs that already finished are skipped on restart, so an interrupted grid can be
 | `configs/*.yaml` | `smoke` (pipeline check), `main` (comparison), `ablation` (our method's design choices), `improve` (method v2), `lt` and `lt_extra` (long-tailed pool), `repr_*` (CLIP, UMAP) |
 | `src/cluster_diagnostics.py`, `src/class_diagnostics.py` | cluster statistics; where each class ends up in the clusterings |
 | `src/make_figures.py`, `src/make_diagrams.py` | all tables and figures of the reports |
-
-## LLM usage
-
-An LLM assistant was used in this project. All usage is logged in [`docs/llm_usage.md`](docs/llm_usage.md), as the course requires.
