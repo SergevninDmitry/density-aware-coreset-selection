@@ -112,16 +112,20 @@ def select_random(X, n, rng, cache):
     return np.sort(rng.choice(len(X), size=n, replace=False)), {}
 
 
-def select_kmeans(X, n, rng, cache, k: int = 100, within: str = "random", kmeans_seed: int = 0):
+def select_kmeans(
+    X, n, rng, cache, k: int = 100, within: str = "random", kmeans_seed: int = 0, allocation: str = "prop"
+):
     """Cluster-then-sample (the simple variant of Diversify & Conquer, ICML 2025).
 
-    Budget split proportionally to cluster size; random sampling inside clusters.
+    Budget split proportionally to cluster size by default; allocation="sqrt" uses the
+    rule of our HDBSCAN method, which separates the effect of the rule from the partition.
     k-means is fitted once (fixed seed) so that seeds only change the sampling.
     """
     labels, centers, fit_s = _kmeans(X, k, kmeans_seed, cache)
     dist = np.linalg.norm(X - centers[labels], axis=1)
     groups = [np.flatnonzero(labels == c) for c in range(k)]
-    alloc = allocate([len(g) for g in groups], [len(g) for g in groups], n)
+    sizes = np.array([len(g) for g in groups])
+    alloc = allocate(sizes, {"prop": sizes, "sqrt": np.sqrt(sizes)}[allocation], n)
     idx = np.concatenate([sample_within(g, a, rng, within, dist) for g, a in zip(groups, alloc)])
     return np.sort(idx), {"n_clusters": k, "cluster_seconds": round(fit_s, 2)}
 

@@ -1,0 +1,29 @@
+# Control runs for the long-tailed pool, added AFTER the lt.yaml results were known.
+#   kmeans100_sqrt : k-means with the sqrt allocation of our method. lt.yaml compares HDBSCAN + sqrt
+#                    with k-means + proportional, so partition and allocation rule are confounded there.
+#   kcenter, d2lite: the remaining baselines of main.yaml, missing from lt.yaml.
+# Pool, features, budgets, seeds and training are identical to lt.yaml, so rows are paired with it.
+name: lt_extra
+dataset: cifar10
+pool: {imbalance: 100, seed: 0}
+embedding: dinov2_s
+reduction: {method: pca, dim: 50}
+budgets: [0.1, 0.2, 0.3]
+seeds: [0, 1, 2]
+trainers: [linear_probe, resnet]
+
+resnet:
+  schedule: equal_steps
+  steps: 4000
+  batch_size: 256
+  lr: 0.1
+  weight_decay: 5.0e-4
+
+linear_probe:
+  steps: 500
+  lr: 0.01
+
+methods:
+  - {name: kmeans100_sqrt, fn: kmeans, params: {k: 100, allocation: sqrt}}
+  - {name: kcenter, fn: kcenter}
+  - {name: d2lite,  fn: d2_lite, params: {k_nn: 10, gamma: 1.0, n_protos: 100}}
