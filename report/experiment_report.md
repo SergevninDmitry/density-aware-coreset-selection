@@ -2,7 +2,7 @@
 
 *Practical experiment, Frontiers in Big Data Computing, Harbin Institute of Technology, Autumn 2026*
 
-Code: this repository (`src/`, `configs/`). Raw results: `results/<grid>/runs_shard*.jsonl`; tables: `results/tables/`; figures: `report/figures/`.
+Code: <https://github.com/SergevninDmitry/density-aware-coreset-selection> (`src/`, `configs/`). Raw results: `results/<grid>/runs_shard*.jsonl`; tables: `results/tables/`; figures: `report/figures/`.
 
 ## 1. Objective
 
@@ -176,7 +176,7 @@ All seven grids finished: 189 ResNet-18 runs and 189 linear-probe runs, about 12
 - *Sampling inside a cluster.* GLOSH-stratified and uniform sampling give the same accuracy (87.13 both). Stratification does not help, because a uniform sample already contains points at all GLOSH levels in their natural proportion. Only the extreme choice (cores only) hurts.
 - *`min_cluster_size` and `eom`/`leaf`.* The clustering changes a lot (from 4 to 19 clusters, 48–78% noise, purity from 0.31 to 0.999; Table E4) but the accuracy does not (86.8–87.1). Even at `min_cluster_size` = 200, where one cluster merges several classes, the result is at random level. The noise set, which is sampled in proportion, compensates for most of the changes in the partition.
 
-In practice this is good news: the method has no parameter that needs tuning with labels, as long as the noise points are kept. It is also a warning about how the method works on CIFAR-10. With half the budget going to the noise set and the other half spread over ten class cores, the selection is not far from *stratified random sampling*. This explains why it behaves like random at 20–30%.
+In practice this is good news: the method has no parameter that needs tuning with labels, as long as the noise points are kept. It is also a warning about how the method works on CIFAR-10. With half the budget going to the noise set and the other half spread over ten dense cores, the selection is not far from *stratified random sampling*. This explains why it behaves like random at 20–30%.
 
 ### 6.3 Method v2 and the k-means/GLOSH hybrid on CIFAR-10
 
