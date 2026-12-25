@@ -93,6 +93,7 @@ A selection-only check on the LT pool (labels used only to count) already shows 
 - *Ablation grid* (`configs/ablation.yaml`): 12 variants of our method at the 20% budget, 3 seeds each. One factor changes at a time from the default (√-allocation, GLOSH-stratified, noise in proportion, `min_cluster_size` 50, `eom`). 36 ResNet runs.
 - *Improvement grid* (`configs/improve.yaml`): method v2 and the k-means/GLOSH hybrid (Section 4.1) at 10/20/30% × 3 seeds. 18 ResNet runs.
 - *Long-tail grid* (`configs/lt.yaml`): CIFAR-10-LT pool; full pool, random, k-means, HDBSCAN v1, v2 and the hybrid at 10/20/30% × 3 seeds, 4,000 steps per run. 48 ResNet runs.
+- *Long-tail control grid* (`configs/lt_extra.yaml`): k-means with √-allocation, k-Center and D²-lite on the same pool, budgets, seeds and training as the long-tail grid. 27 ResNet runs. These runs were added on 2026-12-25, after the long-tail results were known, to close two gaps: the first grid gave √-allocation only to HDBSCAN, so partition and allocation rule were confounded, and it lacked two baselines of the main grid.
 - *Representation grids* (`configs/repr_clip.yaml`, `configs/repr_umap.yaml`; RQ3): k-means and HDBSCAN at 20% with CLIP instead of DINOv2, and with UMAP-10 instead of PCA-50. 12 ResNet runs.
 
 **Seeds.** Seed $s$ fixes the sampling generator (seeded with $[s, 1000 \cdot \text{budget}]$) and the training (initialisation, batch order, augmentation). Clusterings are fitted once with a fixed seed, so seed-to-seed variation reflects sampling and training noise, not different clusterings.
@@ -106,12 +107,12 @@ A selection-only check on the LT pool (labels used only to count) already shows 
 
 ## 6. Results and analysis
 
-All six grids finished: 162 ResNet-18 runs and 162 linear-probe runs, about 11 hours of training on the L4. Every number below is a mean over 3 seeds. "Paired difference" means the accuracy of a method minus the accuracy of random selection *with the same seed and budget*; the same seed fixes the network initialisation and batch order, so this difference removes much of the training noise. All tables are produced by `src/make_figures.py` and are also stored in `results/tables/`.
+All seven grids finished: 189 ResNet-18 runs and 189 linear-probe runs, about 12 hours of training on the L4. Every number below is a mean over 3 seeds. "Paired difference" means the accuracy of a method minus the accuracy of random selection *with the same seed and budget*; the same seed fixes the network initialisation and batch order, so this difference removes much of the training noise. All tables are produced by `src/make_figures.py` and are also stored in `results/tables/`.
 
 **Summary of findings.**
 
 1. On balanced CIFAR-10, no label-free method is clearly better than random at 20–30%. At 10%, HDBSCAN is the best method and beats random in all three paired seeds (+0.57 points), while k-Center and D²-lite fall 2–3 points *below* random.
-2. On the long-tailed pool CIFAR-10-LT, both HDBSCAN variants beat random in all 18 paired comparisons, by 3.4–5.4 points on average, while k-means gains at most 3 points and almost nothing at 30%.
+2. On the long-tailed pool CIFAR-10-LT, both HDBSCAN variants beat random in all 18 paired comparisons, by 3.4–5.4 points on average, while k-means gains at most 3.5 points (with either allocation rule) and at most 1 point at 30%, and k-Center and D²-lite fall below random. This holds for a ResNet trained from scratch. A linear probe on frozen features gives a different ranking, in which HDBSCAN has no consistent advantage and v2 is below random (Section 6.4).
 3. The strongest single effect in the whole study is the treatment of HDBSCAN noise. Dropping the noise points or sampling only cluster cores costs 5–7 points.
 4. The method is insensitive to its own parameters (`min_cluster_size`, allocation rule, `eom`/`leaf`), but sensitive to the representation. With CLIP features or UMAP reduction it loses about 1 point to k-means.
 5. HDBSCAN is the slowest selector here (54 s on PCA-50), but this is still only a fifth of one training run.
@@ -210,6 +211,15 @@ On balanced CIFAR-10, v2 is no better than v1: the same gain at 10%, and random 
 | k-means (k=100) | 10% | 37.98 ± 0.73 | +0.61 / +2.48 / +5.85 | +2.98 |
 | | 20% | 48.40 ± 1.53 | −1.88 / +3.11 / +2.95 | +1.39 |
 | | 30% | 54.55 ± 0.40 | +1.88 / +0.22 / +0.82 | +0.97 |
+| k-means, √-allocation | 10% | 38.45 ± 1.14 | +2.42 / +2.92 / +5.03 | +3.46 |
+| | 20% | 46.75 ± 1.06 | −2.68 / −0.12 / +2.04 | −0.25 |
+| | 30% | 54.29 ± 0.53 | +1.19 / −0.05 / +0.99 | +0.71 |
+| k-Center greedy | 10% | 33.74 ± 0.73 | −2.82 / −1.72 / +0.78 | −1.25 |
+| | 20% | 43.48 ± 1.16 | −3.97 / −4.26 / −2.34 | −3.52 |
+| | 30% | 51.85 ± 1.42 | −0.35 / −1.17 / −3.67 | −1.73 |
+| D²-lite | 10% | 33.59 ± 0.15 | −3.87 / −1.24 / +0.89 | −1.41 |
+| | 20% | 43.98 ± 0.93 | −3.78 / −3.59 / −1.71 | −3.03 |
+| | 30% | 52.11 ± 0.51 | −1.16 / −2.07 / −1.18 | −1.47 |
 | k-means + GLOSH trim | 10% | 38.42 ± 1.07 | +1.01 / +4.74 / +4.52 | +3.42 |
 | | 20% | 47.89 ± 1.15 | −1.42 / +2.67 / +1.41 | +0.89 |
 | | 30% | 53.02 ± 0.96 | −0.77 / +0.19 / −1.09 | −0.56 |
@@ -224,7 +234,11 @@ On balanced CIFAR-10, v2 is no better than v1: the same gain at 10%, and random 
 
 *Figure E4. CIFAR-10-LT. (a) Paired difference from random selection. (b) Per-class test accuracy at 30% budget; the number under each class is its size in the pool, black marks show the model trained on the full pool.*
 
-**HDBSCAN helps where the data is imbalanced.** Both HDBSCAN variants beat random in all 18 paired comparisons (3 budgets × 3 seeds × 2 variants), by 3.4–5.4 points on average. If the methods were equal, the chance that one variant wins all 9 of its pairs would be $2^{-9} \approx 0.002$. The best variant at 30%, v2, reaches 59.0% against 53.6% for random and 54.6% for k-means, which closes 29% of the gap between random selection and the full pool. k-means gains about 3 points at 10% but only 1 point at 30%. The hybrid is not consistently better than k-means (better at 10%, worse at 20% and 30%) and falls below random at 30%. The gain therefore comes from the *density partition with √-allocation*, not from the GLOSH scores. This answers the question asked in Section 4.1: the value of density lies in the partition.
+**HDBSCAN helps where the data is imbalanced.** Both HDBSCAN variants beat random in all 18 paired comparisons (3 budgets × 3 seeds × 2 variants), by 3.4–5.4 points on average. If the methods were equal, the chance that one variant wins all 9 of its pairs would be $2^{-9} \approx 0.002$. The best variant at 30%, v2, reaches 59.0% against 53.6% for random and 54.6% for k-means, which closes 29% of the gap between random selection and the full pool. k-means gains about 3 points at 10% but only 1 point at 30%. The hybrid is not consistently better than k-means (better at 10%, worse at 20% and 30%) and falls below random at 30%. So the GLOSH scores are not the source of the gain.
+
+**Partition or allocation rule?** HDBSCAN differs from the k-means baseline in two ways: the partition and the √-allocation. The control runs separate them. Giving k-means the same √-allocation changes little: +0.5 points at 10%, −1.7 at 20% and −0.3 at 30% against proportional k-means. With the rule held equal, HDBSCAN v1 is level with k-means at 10% (−0.04) and ahead by 4.7 points at 20% and 3.1 points at 30%, in all three seeds at both budgets. v2 is ahead by 1.8, 4.4 and 4.7 points, in all nine pairs. The rule alone therefore does not explain the gain; it needs the HDBSCAN partition. The reason is the granularity of the partition. With k = 100, a frequent class is spread over many clusters of similar size, so a rule based on cluster size cannot see that the class is frequent. HDBSCAN puts the cars into one cluster of 1,814 images and the horses into one of 83, and the square root then moves budget between them. This also limits the claim. We did not run HDBSCAN with proportional allocation on this pool, nor k-means with a small k, so we cannot say whether a coarse partition of another kind would work as well.
+
+**The other baselines.** k-Center and D²-lite are below random at every budget on average (−1.3 to −3.5 points). k-Center does select more trucks and ships than random does, but it also spends budget on isolated images of frequent classes, as on balanced CIFAR-10.
 
 **Mechanism: where the budget goes.** Table E7 shows how each method spends the budget across the classes. The labels are used here only for analysis.
 
@@ -235,11 +249,13 @@ On balanced CIFAR-10, v2 is no better than v1: the same gain at 10%, and random 
 | Images in the pool | 5000 | 2997 | 1796 | 1077 | 645 | 387 | 232 | 139 | 83 | 50 |
 | Selected: random | 1527 | 876 | 533 | 326 | 201 | 113 | 67 | 43 | 23 | 14 |
 | Selected: k-means | 1501 | 901 | 537 | 323 | 192 | 117 | 71 | 40 | 25 | 16 |
+| Selected: k-means, √ | 1476 | 915 | 542 | 323 | 194 | 120 | 62 | 42 | 25 | 23 |
 | Selected: HDBSCAN v1 | 1613 | 651 | 638 | 289 | 212 | 114 | 64 | 79 | 50 | 13 |
 | Selected: HDBSCAN v2 | 1472 | 606 | 763 | 269 | 277 | 96 | 59 | 113 | 61 | 6 |
 | Accuracy: full pool | 97.8 | 98.9 | 85.9 | 81.1 | 80.6 | 61.2 | 73.8 | 59.6 | 47.8 | 38.4 |
 | Accuracy: random | 95.7 | 96.7 | 74.7 | 67.1 | 59.9 | 39.1 | 47.2 | 36.6 | 10.0 | 8.7 |
 | Accuracy: k-means | 95.6 | 97.1 | 73.0 | 67.3 | 58.2 | 43.3 | 52.6 | 36.6 | 10.1 | 11.7 |
+| Accuracy: k-means, √ | 95.3 | 96.7 | 75.0 | 66.6 | 59.5 | 40.6 | 44.4 | 34.8 | 12.4 | 17.6 |
 | Accuracy: HDBSCAN v1 | 95.8 | 96.4 | 74.7 | 65.6 | 60.7 | 40.9 | 51.0 | 50.5 | 28.8 | 9.0 |
 | Accuracy: HDBSCAN v2 | 95.2 | 96.0 | 79.5 | 66.2 | 67.7 | 40.7 | 47.9 | 58.8 | 35.4 | 2.9 |
 
@@ -247,7 +263,26 @@ k-means with proportional allocation reproduces the class distribution of the po
 
 **Failure case: the rarest class.** The truck class, with only 50 images in the pool, is *not* protected. v2 selects 6 truck images (random: 14), and truck accuracy falls to 2.9%. The cluster membership shows why (`results/tables/classes_lt.md`). The class nearest to trucks in embedding space is the much larger car class (cosine similarity of the class centroids 0.61). Trucks form no cluster of their own: 92% of them are noise. When v2 joins noise points to clusters, 96% of the trucks go to the car cluster, whose share √-allocation shrinks, and the 10% trim removes 48% of them because of their high GLOSH scores. Dogs and frogs have no cluster of their own either. Almost all of them join the cat cluster, which explains why v2 selects fewer of them than random does. A density method can protect a rare mode only if the mode is dense enough to be found. A rare class that sits on the border of a frequent, similar class looks like a set of outliers and is lost. This is the same limitation that k-means has with small modes (Section 4), but now at a smaller scale.
 
-**Worst-class accuracy** on CIFAR-10-LT is close to zero for every method at 10–20% (0.5–5.6%) and below 10% at 30%, because 10–20% of 50 trucks or 83 ships is too few images to learn from. With such low values the worst-class metric cannot rank the methods. The per-class view in Table E7 is more informative.
+**Worst-class accuracy** on CIFAR-10-LT is close to zero for every method at 10–20% (0.1–5.8%) and at most 12% at 30%, because 10–20% of 50 trucks or 83 ships is too few images to learn from. With such low values the worst-class metric cannot rank the methods. The per-class view in Table E7 is more informative.
+
+**The linear probe gives a different ranking.** Table E9 reports the second trainer on the same subsets.
+
+**Table E9. CIFAR-10-LT, linear probe on frozen DINOv2 features: test accuracy (%) and mean paired difference from random.** Full pool: 93.62 ± 0.04. Per-seed values are in `results/tables/lt.md`.
+
+| Method | 10% | 20% | 30% |
+|---|---|---|---|
+| Random | 86.04 ± 0.75 | 90.60 ± 1.33 | 91.02 ± 1.41 |
+| k-means (k=100) | 87.80 ± 1.22 (+1.76) | 89.54 ± 0.53 (−1.05) | 91.47 ± 0.77 (+0.45) |
+| k-means, √-allocation | 89.43 ± 1.72 (+3.39) | 91.75 ± 0.72 (+1.15) | 91.77 ± 0.34 (+0.74) |
+| k-Center greedy | **89.72 ± 0.63 (+3.68)** | **92.03 ± 0.54 (+1.44)** | **92.26 ± 0.32 (+1.24)** |
+| D²-lite | 84.69 ± 0.18 (−1.35) | 90.48 ± 0.03 (−0.11) | 91.88 ± 0.12 (+0.85) |
+| k-means + GLOSH trim | 85.94 ± 2.21 (−0.10) | 88.22 ± 1.58 (−2.38) | 90.35 ± 0.18 (−0.67) |
+| HDBSCAN v1 | 88.18 ± 0.53 (+2.14) | 90.62 ± 1.42 (+0.03) | 90.06 ± 0.50 (−0.96) |
+| HDBSCAN v2 | 84.41 ± 1.97 (−1.63) | 87.58 ± 3.31 (−3.01) | 90.24 ± 0.66 (−0.79) |
+
+Here HDBSCAN v1 helps only at 10%, v2 is below random at every budget, and k-Center, which is among the worst methods for the ResNet, is the best one. This contradicts a general claim that density-aware selection is better on imbalanced data, so the cause matters. With frozen DINOv2 features, most classes are easy even from very few images: with random selection at 10%, frogs reach 87% from 23 images and horses 88% from 12. What is left to gain or lose is mostly the rarest class. Truck accuracy under the probe ranges from 9% (D²-lite, 2 trucks) to 70% (k-Center, 11 trucks) at 10%. Over the 24 runs at each budget, probe accuracy correlates with the number of selected trucks at r = 0.88 (10%), 0.74 (20%) and 0.65 (30%). HDBSCAN v2 selects about 2 trucks at 10%, as few as D²-lite, and the fewest of all methods at 20–30%, for the reason given above, and pays for it here. The ResNet trained from scratch cannot learn trucks from so few images under any method, so this weakness hardly shows there, while the extra horses, ships and birds do.
+
+The two trainers therefore measure different things. If the model is trained from scratch, density-aware allocation gives the best result of the methods tested. If a strong pretrained encoder is available and only a classifier is trained on top, what counts is to include a few images of every rare class. k-Center or k-means with √-allocation is then the better choice, and HDBSCAN should not be used in its present form.
 
 ### 6.5 RQ3: representation
 
@@ -286,15 +321,17 @@ HDBSCAN is the most expensive selector, 10 times slower than k-means. Its fit ru
 
 ### 6.7 Discussion: why the modification works, when it does not, and when to use it
 
-**Why it works on the long tail.** HDBSCAN finds clusters by density, not by count. A rare class that forms its own dense region becomes its own cluster, however small it is. √-allocation then gives it more than its proportional share. k-means with proportional allocation, by contrast, splits frequent classes into many clusters and gives each the same weight per image, so the selection keeps the imbalance of the pool. This is why HDBSCAN gains 4–5 points on CIFAR-10-LT and k-means gains 1–3 points.
+**Why it works on the long tail.** HDBSCAN finds clusters by density, not by count. A rare class that forms its own dense region becomes its own cluster, however small it is. √-allocation then gives it more than its proportional share. k-means with proportional allocation, by contrast, splits frequent classes into many clusters and gives each the same weight per image, so the selection keeps the imbalance of the pool. Changing k-means to √-allocation does not repair this, because the many small clusters hide which classes are frequent (Section 6.4). This is why HDBSCAN gains 3.4–5.4 points on CIFAR-10-LT and k-means gains 1–3 points when a ResNet is trained from scratch.
 
 **Why it does not help on balanced CIFAR-10.** When all classes are equally large and compact, there is no rare mode to protect. Random sampling already gives every class its share. In this setting HDBSCAN is at best equal to random. The small gain at 10% probably comes from the noise set, which shifts the budget slightly towards the harder classes.
+
+**Why the gain disappears with a linear probe.** On strong frozen features a few images per class are enough, so the number of images of the rarest class decides the result. HDBSCAN treats that class as noise and v2 trims it.
 
 **What we got wrong.** We expected the GLOSH score to be useful for removing harmful outliers, as training-dynamics scores are in ELFS. In our experiment it was not. Trimming by GLOSH never helped on balanced data and hurt the hybrid at 30%. On CIFAR-10, high-GLOSH images are hard examples, not label noise, and the network needs them. We also expected stratified sampling by GLOSH to help, and it made no difference.
 
 **When to use the method.** Our results suggest the following rules for label-free selection with foundation-model embeddings:
 
-1. If the pool is known or suspected to be imbalanced, prefer density-aware allocation (HDBSCAN with √-allocation) to k-means or random.
+1. If the pool is known or suspected to be imbalanced and the model is trained from scratch, prefer density-aware allocation (HDBSCAN with √-allocation) to k-means or random. If only a classifier on frozen features is trained, prefer k-Center or k-means with √-allocation.
 2. Always keep the HDBSCAN noise points, in at least their pool share. Never select only cluster cores.
 3. Run HDBSCAN on PCA features, not UMAP features, and check the largest cluster's share of the pool before selecting. If one cluster holds far more than its expected share, fall back to proportional allocation or k-means.
 4. Do not expect gains on balanced, well-separated data. There, random is a strong baseline and is free.
@@ -303,6 +340,8 @@ HDBSCAN is the most expensive selector, 10 times slower than k-means. Its fit ru
 
 - *Three seeds.* Differences below about 0.5 points cannot be distinguished from noise. Our main claims rest on consistent signs across all seeds, not on means alone.
 - *One long-tailed pool.* CIFAR-10-LT was built once (pool seed 0, imbalance 100). A different draw of the rare-class images, or a different imbalance ratio, could change the size of the gain. Rerunning the LT grid on a second pool would make the conclusion more secure.
+- *Source of the long-tail gain.* The control runs show that √-allocation alone is not enough, but not whether density as such, or only a coarse partition, is needed (Section 6.4). They were designed after the first long-tail results were known.
+- *Dependence on the trainer.* The long-tail gain holds for a ResNet-18 trained from scratch and not for a linear probe. Fine-tuning a pretrained model, the most common case in practice, was not tested.
 - *One dataset and short training.* All runs use CIFAR-10 and 8,000 (LT: 4,000) training steps, shorter than in the literature (full-data accuracy 94.0% vs 95.5% in ELFS). Longer training could reduce the differences between subsets.
 - *Simplified baselines.* D²-lite is a label-free, untuned version of D² Pruning, so it is a lower bound on what D² can do. ELFS was not reproduced because of its cost.
 - *Causes of the 10% gain.* The class-membership analysis supports the explanation in 6.1, but we did not isolate the effect with a separate training run.
